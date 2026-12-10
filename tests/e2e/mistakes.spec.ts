@@ -192,4 +192,38 @@ test.describe("Mistake Library", () => {
     await expect.poll(() => topLeft(page, "tempo-board")).toBe("a8");
     await page.context().close();
   });
+
+  test("a game can be deleted from Your games; mistakes saved from it are kept", async ({ browser }) => {
+    const { page } = await signedInPlayer(browser, "Dina");
+    const gameId = await openGame(page);
+    await page.goto(`/analyze?game=${encodeURIComponent(gameId)}&ply=10`);
+    await page.getByRole("button", { name: "Save as mistake" }).click();
+    const dialog = page.getByRole("dialog", { name: "Save as mistake" });
+    await dialog.getByLabel("Type a better move").fill("Na5");
+    await dialog.getByRole("button", { name: "Add" }).click();
+    await dialog.getByText("Blunder", { exact: true }).click();
+    await dialog.getByRole("button", { name: "Save to Mistake Library" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await page.goto("/review");
+    const games = page.getByRole("list", { name: "Your games" });
+    await expect(games.getByRole("listitem")).toHaveCount(1);
+    // Cancel keeps it.
+    await games.getByRole("button", { name: "Delete Anna vs Bo" }).click();
+    await page.getByRole("dialog", { name: "Delete this game?" }).getByRole("button", { name: "Cancel" }).click();
+    await expect(games.getByRole("listitem")).toHaveCount(1);
+    // Delete removes it, also after a reload.
+    await games.getByRole("button", { name: "Delete Anna vs Bo" }).click();
+    await page.getByRole("dialog", { name: "Delete this game?" }).getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByText("Anna vs Bo deleted.")).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: /Your games/ })).toHaveCount(0);
+
+    // The mistake is still in the library, without a link to the game.
+    await page.goto("/mistakes");
+    const item = page.getByRole("list", { name: "Saved mistakes" }).getByRole("listitem").first();
+    await expect(item).toContainText("Anna vs Bo (game no longer saved)");
+    await expect(item.getByRole("link", { name: "Anna vs Bo" })).toHaveCount(0);
+    await page.context().close();
+  });
 });
