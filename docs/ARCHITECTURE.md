@@ -130,9 +130,10 @@ Miss, Book, Forced. Details: `/about#method` and `src/lib/review/classify.ts`.
 - Saved records are JSON documents with a version number; a save based on an old version is refused with `409` and
   the current copy. Games and reviews are rows keyed by player and game id, with size and count limits.
 - **Mistake Library.** A `mistake` row is a position the player saved from one of their games: the FEN before the
-  move, the move played and the better moves they recorded (UCI, with SAN worked out by the server, which checks
-  every move is legal there), their own classification (Inaccuracy, Mistake or Blunder: never the engine's) and the
-  game's players and date. Rows are keyed by player and an id the app chooses, so saves can be retried; one per
+  move, the move played, how the opponent punishes it (a line after that move) and the better lines they recorded
+  (each from the position; UCI, with SAN worked out by the server, which checks every move is legal where it is
+  played), their own classification (Inaccuracy, Mistake, Miss or Blunder: never the engine's) and the game's players
+  and date. Records saved before lines existed hold single better moves, read as one-move lines. Rows are keyed by player and an id the app chooses, so saves can be retried; one per
   position of a game. A new one must come from a game the player has saved, but it stores its own position, so it
   outlives the game. `mistake_revision` rows record each recall attempt and are deleted or moved with their mistake
   (a composite foreign key with cascades). Every query is limited to the signed-in player's rows.

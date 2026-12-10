@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccount } from "@/lib/account/session";
 import { parseSingleGame } from "@/lib/chess/pgn";
-import { type Mistake, type MistakeInput, buildMistake, filterFromParams, filterMistakes, filterToParams, mistakeDraft, moveNumberLabel, reviseHref } from "@/lib/mistakes";
+import { type Mistake, type MistakeInput, buildMistake, filterFromParams, filterMistakes, filterToParams, lineText, mistakeDraft, moveNumberLabel, readMistake, reviseHref } from "@/lib/mistakes";
 import { deleteMistake, findMistake, listMistakes, recordRevision, saveGame, saveMistake, uploadMemory } from "@/lib/storage/db";
 
 // 1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 6. Nxf7
@@ -10,7 +10,7 @@ const game = parseSingleGame(`[White "Anna"]\n[Black "Bo"]\n[Date "2026.11.02"]\
 /** Black's 5...Nxd5 (ply 10), with 5...Na5 as the better move. */
 function input(over: Partial<MistakeInput> = {}): MistakeInput {
   const draft = mistakeDraft(game, 10)!;
-  return { ...draft, alternatives: ["c6a5"], classification: "mistake", ...over };
+  return { ...draft, alternatives: [["c6a5"]], punishment: [], classification: "mistake", ...over };
 }
 
 describe("mistake records", () => {
@@ -23,11 +23,12 @@ describe("mistake records", () => {
   });
 
   it("are built with SAN, side to move and move number, and reconstruct the exact position", () => {
-    const m = buildMistake(input({ alternatives: ["c6a5", "f6d5", "c6a5"] }), null, 1000);
-    expect(m).toBe("A better move cannot be the move that was played.");
-    const ok = buildMistake(input({ alternatives: ["c6a5", "c6a5"] }), null, 1000) as Mistake;
+    const m = buildMistake(input({ alternatives: [["c6a5"], ["f6d5"]] }), null, 1000);
+    expect(m).toBe("A better line cannot start with the move that was played.");
+    const ok = buildMistake(input({ alternatives: [["c6a5"], ["c6a5"]] }), null, 1000) as Mistake;
     expect(ok.played).toEqual({ uci: "f6d5", san: "Nxd5" });
-    expect(ok.alternatives).toEqual([{ uci: "c6a5", san: "Na5" }]);
+    expect(ok.alternatives).toEqual([[{ uci: "c6a5", san: "Na5" }]]);
+    expect(ok.punishment).toEqual([]);
     expect(ok.side).toBe("b");
     expect(ok.moveNumber).toBe(5);
     expect(moveNumberLabel(ok)).toBe("5…");
@@ -37,8 +38,29 @@ describe("mistake records", () => {
 
   it("refuse illegal moves and empty answers", () => {
     expect(buildMistake(input({ alternatives: [] }), null)).toMatch(/at least one/);
-    expect(buildMistake(input({ alternatives: ["e1e8"] }), null)).toMatch(/not legal/);
+    expect(buildMistake(input({ alternatives: [["e1e8"]] }), null)).toMatch(/not legal/);
+    expect(buildMistake(input({ alternatives: [[]] }), null)).toMatch(/at least one/);
     expect(buildMistake(input({ played: "a1a8" }), null)).toMatch(/move played is not legal/);
+  });
+
+  it("keep better lines and how the move is punished, each move checked where it is played", () => {
+    // 5...Nxd5 is punished by 6. Nxf7 Kxf7 7. Qf3+; better is 5...Na5 6. Bb5+ c6.
+    const m = buildMistake(input({ alternatives: [["c6a5", "c4b5", "c7c6"], ["c6a5", "c4b5", "c8d7"]], punishment: ["g5f7", "e8f7", "d1f3"] }), null) as Mistake;
+    expect(m.alternatives.map((l) => l.map((x) => x.san))).toEqual([["Na5", "Bb5+", "c6"], ["Na5", "Bb5+", "Bd7"]]);
+    expect(m.punishment.map((x) => x.san)).toEqual(["Nxf7", "Kxf7", "Qf3+"]);
+    expect(lineText(m.fen, m.alternatives[0])).toBe("5… Na5 6. Bb5+ c6");
+    expect(lineText(m.fen, [m.played, ...m.punishment])).toBe("5… Nxd5 6. Nxf7 Kxf7 7. Qf3+");
+    // A punishment move for the side that just moved, or a line that goes wrong later on, is refused.
+    expect(buildMistake(input({ punishment: ["c6a5"] }), null)).toMatch(/punishes it is not legal/);
+    expect(buildMistake(input({ alternatives: [["c6a5", "c4b5", "c4b5"]] }), null)).toMatch(/better lines is not legal/);
+  });
+
+  it("read records saved before lines existed", () => {
+    const old = { ...(buildMistake(input(), null) as Mistake), alternatives: [{ uci: "c6a5", san: "Na5" }], punishment: undefined };
+    const m = readMistake(old);
+    expect(m?.alternatives).toEqual([[{ uci: "c6a5", san: "Na5" }]]);
+    expect(m?.punishment).toEqual([]);
+    expect(readMistake({ id: "x" })).toBeNull();
   });
 
   it("keep their id, date saved and revisions when edited", () => {
@@ -133,13 +155,13 @@ describe("the Mistake Library in an account", () => {
   it("saves, edits, revises and deletes a mistake through the API", async () => {
     await saveGame(game);
     const saved = await saveMistake(input());
-    expect(api.mistakes.get(saved.id)).toMatchObject({ gameId: game.id, ply: 10, played: "f6d5", alternatives: ["c6a5"], classification: "mistake" });
+    expect(api.mistakes.get(saved.id)).toMatchObject({ gameId: game.id, ply: 10, played: "f6d5", alternatives: [["c6a5"]], punishment: [], classification: "mistake" });
 
     // Saving the same position again changes that record instead of adding another.
-    const again = await saveMistake(input({ classification: "blunder", alternatives: ["c6a5", "f6g4"] }));
+    const again = await saveMistake(input({ classification: "miss", alternatives: [["c6a5"], ["f6g4"]], punishment: ["g5f7"] }));
     expect(again.id).toBe(saved.id);
     expect(api.mistakes.size).toBe(1);
-    expect(api.mistakes.get(saved.id)).toMatchObject({ classification: "blunder", alternatives: ["c6a5", "f6g4"] });
+    expect(api.mistakes.get(saved.id)).toMatchObject({ classification: "miss", alternatives: [["c6a5"], ["f6g4"]], punishment: ["g5f7"] });
 
     await recordRevision(saved.id, "partial");
     expect([...api.revisions.values()]).toEqual([{ mistakeId: saved.id, result: "partial" }]);

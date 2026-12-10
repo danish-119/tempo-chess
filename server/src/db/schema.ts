@@ -159,8 +159,8 @@ export const onlineGame = sqliteTable(
 
 /**
  * A position the player saved from one of their games to revisit later (the Mistake Library). Everything in it is
- * the player's own choice: the classification and the better moves are typed or played by them, never taken from
- * the engine. The position is stored in full (FEN), so the record stands on its own even if the game is deleted;
+ * the player's own choice: the classification, how the opponent punishes the move and the better lines are played
+ * by them, never taken from the engine. The position is stored in full (FEN), so the record stands on its own even if the game is deleted;
  * `gameInfo` keeps the players and date for that case. One record per position of a game.
  */
 export const mistake = sqliteTable(
@@ -179,9 +179,11 @@ export const mistake = sqliteTable(
     moveNumber: integer("move_number").notNull(),
     playedUci: text("played_uci").notNull(),
     playedSan: text("played_san").notNull(),
-    /** JSON: [{ uci, san }], the better moves the player recorded. */
+    /** JSON: [[{ uci, san }]], the better lines the player recorded, each from the position (see readLines). */
     alternatives: text("alternatives").notNull(),
-    classification: text("classification", { enum: ["inaccuracy", "mistake", "blunder"] }).notNull(),
+    /** JSON: [{ uci, san }], how the opponent punishes the move played: the moves after it (may be empty). */
+    punishment: text("punishment").notNull().default("[]"),
+    classification: text("classification", { enum: ["inaccuracy", "mistake", "miss", "blunder"] }).notNull(),
     /** JSON: { white, black, date?, result? } from the game, for showing the record without the game. */
     gameInfo: text("game_info").notNull(),
     createdAt: timestamp("created_at").notNull(),

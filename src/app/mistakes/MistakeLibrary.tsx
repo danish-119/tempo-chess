@@ -25,6 +25,7 @@ import {
   lastRevision,
   moveNumberLabel,
   recallLabel,
+  reviewClass,
   reviseHref,
 } from "@/lib/mistakes";
 import { setQuery } from "@/lib/url";
@@ -204,7 +205,7 @@ export function MistakeLibrary() {
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-mono text-sm font-semibold">#{m.id}</span>
-                    <MoveClassBadge classification={m.classification} size="sm" />
+                    <MoveClassBadge classification={reviewClass(m.classification)} size="sm" />
                   </div>
                   <p className="truncate text-sm">
                     Move {moveNumberLabel(m)} · {m.side === "w" ? "White" : "Black"} to move

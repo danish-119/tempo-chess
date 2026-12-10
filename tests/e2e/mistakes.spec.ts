@@ -43,15 +43,28 @@ test.describe("Mistake Library", () => {
     await page.goto(`/analyze?game=${encodeURIComponent(gameId)}&ply=10`);
     await page.getByRole("button", { name: "Save as mistake" }).click();
     const dialog = page.getByRole("dialog", { name: "Save as mistake" });
-    await expect(dialog.getByText("Played:")).toContainText("Nxd5");
+    await expect(dialog).toContainText("Black to move · played Nxd5");
     const save = dialog.getByRole("button", { name: "Save to Mistake Library" });
     await expect(save).toBeDisabled();
-    await dialog.getByLabel("Type a better move").fill("Nxd5");
-    await dialog.getByRole("button", { name: "Add" }).click();
-    await expect(dialog.getByRole("alert")).toContainText("is the move that was played");
-    await dialog.getByLabel("Type a better move").fill("Na5");
-    await dialog.getByRole("button", { name: "Add" }).click();
-    await expect(dialog.getByRole("list", { name: "Better moves" })).toContainText("Na5");
+    const type = async (san: string) => {
+      await dialog.getByLabel("Type a move").fill(san);
+      await dialog.getByRole("button", { name: "Play", exact: true }).click();
+      await expect(dialog.getByLabel("Type a move")).toHaveValue("");
+    };
+    // A better line of three moves.
+    for (const san of ["Na5", "Bb5+", "c6"]) await type(san);
+    const better = dialog.getByRole("list", { name: "Better lines" });
+    await expect(better).toContainText("5… Na5 6. Bb5+ c6");
+    // How the opponent punishes the move played, as a line after it.
+    await dialog.getByRole("button", { name: "Play it out" }).click();
+    for (const san of ["Nxf7", "Kxf7", "Qf3+"]) await type(san);
+    await expect(dialog.getByRole("group", { name: "How the opponent punishes it", exact: true })).toContainText("5… Nxd5 6. Nxf7 Kxf7 7. Qf3+");
+    // Going back in a line and playing another move replaces the rest of it.
+    await dialog.getByRole("button", { name: "How the opponent punishes it: show the board after Kxf7" }).click();
+    await type("Qe2");
+    await expect(dialog.getByRole("group", { name: "How the opponent punishes it", exact: true })).toContainText("6. Nxf7 Kxf7 7. Qe2");
+    await dialog.getByRole("button", { name: "Take back the last move" }).click();
+    await type("Qf3+");
     await expect(save).toBeDisabled(); // a classification is still needed: nothing is chosen for the player
     await dialog.getByText("Mistake", { exact: true }).click();
     await save.click();
@@ -86,17 +99,23 @@ test.describe("Mistake Library", () => {
     const panel = page.getByRole("complementary", { name: "Revision" });
     await expect(panel).toContainText("What should Black play?");
     await expect(page.getByText("Black to move · Move 5…")).toBeVisible();
-    for (const hidden of ["Nxd5", "Na5", "Mistake"]) await expect(panel.getByText(hidden, { exact: true })).toHaveCount(0);
+    for (const hidden of ["Nxd5", "Nxf7", "Na5", "Mistake"]) await expect(panel.getByText(hidden, { exact: true })).toHaveCount(0);
 
-    // Each answer is revealed on its own.
+    // Each answer is revealed on its own: the move played comes with how it is punished.
     await page.getByRole("button", { name: "Reveal your classification" }).click();
     await expect(panel.getByText("Mistake", { exact: true })).toBeVisible();
     await expect(panel.getByText("Nxd5", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Reveal the move you played" }).click();
-    await expect(panel.getByText("Nxd5", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Nxd5", { exact: true }).first()).toBeVisible();
+    await expect(panel.getByText("Qf3+", { exact: true })).toBeVisible();
     await expect(panel.getByText("Na5", { exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "Reveal your better move" }).click();
-    await expect(panel.getByText("Na5", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Reveal your better line" }).click();
+    await expect(page.getByRole("list", { name: "Your better lines" })).toContainText("5… Na5 6. Bb5+ c6");
+    // A revealed line can be stepped through on the board.
+    await page.getByRole("button", { name: "Better line 1: show the board after Bb5+" }).click();
+    await expect(page.locator('#tempo-revise-board [data-square="b5"] [data-piece]')).toHaveCount(1);
+    await page.getByRole("button", { name: "One move forward" }).click();
+    await page.getByRole("button", { name: "Back to the position" }).click();
 
     // Record the attempt; it is kept.
     await page.getByRole("button", { name: "Partly remembered" }).click();
@@ -117,14 +136,20 @@ test.describe("Mistake Library", () => {
     await page.goto("/mistakes");
     await page.getByRole("button", { name: `Edit #${id}` }).click();
     const edit = page.getByRole("dialog", { name: "Edit saved mistake" });
-    await expect(edit.getByRole("list", { name: "Better moves" })).toContainText("Na5");
-    await edit.getByLabel("Type a better move").fill("Ng4");
-    await edit.getByRole("button", { name: "Add" }).click();
-    await edit.getByText("Blunder", { exact: true }).click();
+    await expect(edit.getByRole("list", { name: "Better lines" })).toContainText("Na5");
+    await expect(edit.getByRole("group", { name: "How the opponent punishes it", exact: true })).toContainText("Qf3+");
+    await edit.getByRole("button", { name: "New line" }).click();
+    await edit.getByLabel("Type a move").fill("Ng4");
+    await edit.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(edit.getByRole("list", { name: "Better lines" }).getByRole("listitem")).toHaveCount(2);
+    // The engine checks the position on the board while saving; nothing from it is saved.
+    await edit.getByRole("button", { name: "Off" }).click();
+    await expect(edit.getByTestId("engine-check")).toContainText(/better by|About equal|mates in/, { timeout: 90_000 });
+    await edit.getByText("Miss", { exact: true }).click();
     await edit.getByRole("button", { name: "Save changes" }).click();
     await expect(edit).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole("list", { name: "Saved mistakes" }).getByRole("listitem").first()).toContainText("Blunder");
+    await expect(page.getByRole("list", { name: "Saved mistakes" }).getByRole("listitem").first()).toContainText("Miss");
     await expect(page.getByRole("list", { name: "Saved mistakes" })).toContainText("revised 1×");
 
     // Delete.
@@ -199,8 +224,14 @@ test.describe("Mistake Library", () => {
     await page.goto(`/analyze?game=${encodeURIComponent(gameId)}&ply=10`);
     await page.getByRole("button", { name: "Save as mistake" }).click();
     const dialog = page.getByRole("dialog", { name: "Save as mistake" });
-    await dialog.getByLabel("Type a better move").fill("Na5");
-    await dialog.getByRole("button", { name: "Add" }).click();
+    for (const san of ["Na5", "Bb5+"]) {
+      await dialog.getByLabel("Type a move").fill(san);
+      await dialog.getByRole("button", { name: "Play", exact: true }).click();
+      await expect(dialog.getByLabel("Type a move")).toHaveValue("");
+    }
+    await dialog.getByRole("button", { name: "Play it out" }).click();
+    await dialog.getByLabel("Type a move").fill("Nxf7");
+    await dialog.getByRole("button", { name: "Play", exact: true }).click();
     await dialog.getByText("Blunder", { exact: true }).click();
     await dialog.getByRole("button", { name: "Save to Mistake Library" }).click();
     await expect(dialog).toHaveCount(0);
@@ -224,6 +255,14 @@ test.describe("Mistake Library", () => {
     const item = page.getByRole("list", { name: "Saved mistakes" }).getByRole("listitem").first();
     await expect(item).toContainText("Anna vs Bo (game no longer saved)");
     await expect(item.getByRole("link", { name: "Anna vs Bo" })).toHaveCount(0);
+    // It is complete without the game: the position, the move, how it is punished and the better line.
+    await item.getByRole("link", { name: "Revise", exact: true }).click();
+    await expect(page.getByText("Black to move · Move 5…")).toBeVisible();
+    await page.getByRole("button", { name: "Reveal the move you played" }).click();
+    await expect(page.getByRole("complementary", { name: "Revision" })).toContainText("5… Nxd5 6. Nxf7");
+    await page.getByRole("button", { name: "Reveal your better line" }).click();
+    await expect(page.getByRole("list", { name: "Your better lines" })).toContainText("5… Na5 6. Bb5+");
+    await expect(page.getByText("The game is no longer saved; this position is kept.")).toBeVisible();
     await page.context().close();
   });
 });

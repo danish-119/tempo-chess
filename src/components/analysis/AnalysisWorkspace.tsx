@@ -211,7 +211,8 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
   // engine output; live search runs only for variations or "Analyze deeper".
   const [deeper, setDeeper] = useState(false);
   const storedPosition = review && !nav.variation ? review.positions[nav.ply] : null;
-  const liveActive = !reviewing && !retry && (review ? !storedPosition || deeper : liveEnabled);
+  // Paused while the mistake editor is open: it may use the engine to check a line.
+  const liveActive = !reviewing && !retry && !mistakeOpen && (review ? !storedPosition || deeper : liveEnabled);
   const live = useLiveAnalysis(engineInstance, retry ? "" : fen, liveActive, {
     depth: settings.liveDepth,
     multiPv: settings.liveMultiPv,
@@ -607,6 +608,7 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
               onClose={closeMistake}
               target={mistakeTarget}
               existing={savedMistake}
+              engineBusy={reviewing}
               onSaved={(m) => {
                 setMistakes((prev) => new Map(prev).set(m.ply, m));
                 setMistakeOpen(false);

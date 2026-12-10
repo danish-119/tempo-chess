@@ -1,10 +1,9 @@
 "use client";
 
-import { Chess } from "chess.js";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Eye, FlipVertical2, RotateCcw } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Eye, FlipVertical2, RotateCcw } from "lucide-react";
 import { MoveClassBadge } from "@/components/analysis/MoveClassBadge";
 import { Board, type BoardArrow } from "@/components/board/Board";
 import { useAccount } from "@/components/providers/AccountProvider";
@@ -13,6 +12,7 @@ import { BoardPageSkeleton } from "@/components/ui/Skeleton";
 import { useBoardOrientation } from "@/hooks/useBoardOrientation";
 import { parseUci } from "@/lib/chess/line";
 import {
+  type Line,
   type Mistake,
   type MistakeFilter,
   RECALL_RESULTS,
@@ -20,10 +20,14 @@ import {
   filterFromParams,
   filterMistakes,
   filterToParams,
+  fenAfter,
   formatDay,
+  lineText,
   moveNumberLabel,
   moveRef,
+  numberedMoves,
   recallLabel,
+  reviewClass,
   reviseHref,
 } from "@/lib/mistakes";
 import { orientationFor } from "@/lib/orientation";
@@ -72,16 +76,20 @@ export function ReviseView() {
 
 type Reveal = "classification" | "played" | "alternatives";
 
+/** What the board shows: moves the player is trying from the saved position, or a step of a revealed line. */
+type View = { kind: "try"; moves: Line } | { kind: "line"; which: "punish" | number; at: number };
+
 /**
  * Revising one saved mistake, for active recall. At first only the position, whose turn it is and the move number
- * are shown: no classification, no moves, no engine. The player may try moves on the board (nothing judges them
- * until they choose to look), reveal each saved answer on its own, and then record how well they remembered.
+ * are shown: no classification, no moves, no engine. The player may play out moves on the board (nothing judges them
+ * until they choose to look), reveal each saved answer on its own (the move played with how it is punished, and the
+ * better lines), step through a revealed line on the board, and then record how well they remembered.
  */
 function Revise({ mistake, hasGame, next, position, filter }: { mistake: Mistake; hasGame: boolean; next: Mistake | null; position: { at: number; of: number } | null; filter: MistakeFilter }) {
   const router = useRouter();
   const { orientation, flip } = useBoardOrientation(orientationFor(mistake.side), { followPreference: false });
   const [revealed, setRevealed] = useState<Set<Reveal>>(new Set());
-  const [tried, setTried] = useState<{ uci: string; san: string; fen: string } | null>(null);
+  const [view, setView] = useState<View>({ kind: "try", moves: [] });
   const [revisions, setRevisions] = useState(mistake.revisions);
   const [recorded, setRecorded] = useState<RecallResult | null>(null);
   const [saving, setSaving] = useState<RecallResult | null>(null);
@@ -95,27 +103,33 @@ function Revise({ mistake, hasGame, next, position, filter }: { mistake: Mistake
     return `/mistakes${q.size ? `?${q.toString()}` : ""}`;
   }, [filter]);
 
+  const punishLine: Line = useMemo(() => [mistake.played, ...mistake.punishment], [mistake]);
+  /** The moves the board has played from the saved position. */
+  const boardMoves: Line =
+    view.kind === "try" ? view.moves : (view.which === "punish" ? punishLine : (mistake.alternatives[view.which] ?? [])).slice(0, view.at);
+  const boardFen = useMemo(() => fenAfter(mistake.fen, boardMoves.map((m) => m.uci)), [mistake.fen, boardMoves]);
+  const last = boardMoves.length ? parseUci(boardMoves[boardMoves.length - 1].uci) : null;
+
   const onTry = (uci: string): boolean => {
-    const move = moveRef(mistake.fen, uci);
+    if (view.kind !== "try") return false;
+    const move = moveRef(boardFen, uci);
     if (!move) return false;
-    const chess = new Chess(mistake.fen);
-    chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-    setTried({ ...move, fen: chess.fen() });
+    setView({ kind: "try", moves: [...view.moves, move] });
     return true;
   };
 
-  // The saved answers are drawn only once revealed, and only on the saved position (not after a tried move).
+  // The saved answers are drawn only once revealed, and only on the saved position.
   const arrows = useMemo<BoardArrow[]>(() => {
-    if (tried) return [];
+    if (boardMoves.length) return [];
     const out: BoardArrow[] = [];
     const add = (uci: string, kind: BoardArrow["kind"]) => {
       const p = parseUci(uci);
       if (p) out.push({ from: p.from, to: p.to, kind });
     };
     if (revealed.has("played")) add(mistake.played.uci, "played");
-    if (revealed.has("alternatives")) for (const a of mistake.alternatives) add(a.uci, "alt");
+    if (revealed.has("alternatives")) for (const l of mistake.alternatives) if (l[0]) add(l[0].uci, "alt");
     return out;
-  }, [tried, revealed, mistake]);
+  }, [boardMoves.length, revealed, mistake]);
 
   const record = async (result: RecallResult) => {
     setSaving(result);
@@ -131,23 +145,25 @@ function Revise({ mistake, hasGame, next, position, filter }: { mistake: Mistake
     }
   };
 
-  const triedVerdict = tried && shown("alternatives") ? mistake.alternatives.some((a) => a.uci === tried.uci) : null;
+  const tried = view.kind === "try" && view.moves.length ? view.moves : null;
+  const triedVerdict = tried && shown("alternatives") ? mistake.alternatives.some((l) => l[0]?.uci === tried[0].uci) : null;
   const sideName = mistake.side === "w" ? "White" : "Black";
+  const lineLength = view.kind === "line" ? (view.which === "punish" ? punishLine.length : (mistake.alternatives[view.which]?.length ?? 0)) : 0;
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)]">
+    <div className="mx-auto grid max-w-6xl gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
       <h1 className="sr-only">Revise mistake #{mistake.id}</h1>
       <section aria-label="Board" className="mx-auto w-full max-w-[min(100%,calc(100dvh-9rem))]">
         <Board
-          fen={tried?.fen ?? mistake.fen}
+          fen={boardFen}
           orientation={orientation}
-          lastMove={tried ? parseUci(tried.uci) : null}
+          lastMove={last}
           arrows={arrows}
           arrowsAlways
-          interactive={!tried}
+          interactive={view.kind === "try"}
           onMove={onTry}
           id="tempo-revise"
-          ariaLabel={`Saved position, ${sideName} to move. Try a move`}
+          ariaLabel={view.kind === "try" ? `Saved position, ${sideName} to move. Try a move` : "A saved line"}
         />
         <div className="mt-1 flex items-center justify-between gap-2">
           <p className="text-sm font-medium">
@@ -155,8 +171,18 @@ function Revise({ mistake, hasGame, next, position, filter }: { mistake: Mistake
             {sideName} to move · Move {moveNumberLabel(mistake)}
           </p>
           <div className="flex items-center">
-            {tried ? (
-              <Button size="sm" variant="ghost" onClick={() => setTried(null)}>
+            {view.kind === "line" ? (
+              <>
+                <IconButton label="One move back" onClick={() => setView({ ...view, at: Math.max(0, view.at - 1) })} disabled={view.at === 0}>
+                  <ChevronLeft className="size-5" aria-hidden />
+                </IconButton>
+                <IconButton label="One move forward" onClick={() => setView({ ...view, at: Math.min(lineLength, view.at + 1) })} disabled={view.at >= lineLength}>
+                  <ChevronRight className="size-5" aria-hidden />
+                </IconButton>
+              </>
+            ) : null}
+            {boardMoves.length || view.kind === "line" ? (
+              <Button size="sm" variant="ghost" onClick={() => setView({ kind: "try", moves: [] })}>
                 <RotateCcw className="size-4" aria-hidden /> Back to the position
               </Button>
             ) : null}
@@ -181,12 +207,12 @@ function Revise({ mistake, hasGame, next, position, filter }: { mistake: Mistake
         <div>
           <h2 className="font-serif text-xl font-semibold">What should {sideName} play?</h2>
           <p className="mt-1 text-sm text-ink-2">
-            Work it out before you look. You can try a move on the board.
+            Work it out before you look. You can play moves on the board.
             {tried ? (
               <>
                 {" "}
-                You tried <span className="font-mono font-semibold text-ink">{tried.san}</span>
-                {triedVerdict === null ? "." : triedVerdict ? ", one of your better moves." : ", which is not one of your better moves."}
+                You tried <span className="font-mono font-semibold text-ink">{lineText(mistake.fen, tried)}</span>
+                {triedVerdict === null ? "." : triedVerdict ? ", which starts one of your better lines." : ", which does not start one of your better lines."}
               </>
             ) : null}
           </p>
@@ -194,14 +220,41 @@ function Revise({ mistake, hasGame, next, position, filter }: { mistake: Mistake
 
         <section aria-label="Your saved answers" className="space-y-2">
           <RevealRow label="Your classification" shown={shown("classification")} onReveal={() => reveal("classification")}>
-            <MoveClassBadge classification={mistake.classification} />
+            <MoveClassBadge classification={reviewClass(mistake.classification)} />
           </RevealRow>
           <RevealRow label="The move you played" shown={shown("played")} onReveal={() => reveal("played")}>
             <span className="font-mono text-base font-semibold">{mistake.played.san}</span>
           </RevealRow>
-          <RevealRow label={mistake.alternatives.length > 1 ? "Your better moves" : "Your better move"} shown={shown("alternatives")} onReveal={() => reveal("alternatives")}>
-            <span className="font-mono text-base font-semibold">{mistake.alternatives.map((a) => a.san).join(", ")}</span>
+          {shown("played") && mistake.punishment.length ? (
+            <div className="rounded-lg border border-border px-3 py-2">
+              <p className="text-xs text-ink-3">How it is punished</p>
+              <LineMoves
+                label="How it is punished"
+                fen={mistake.fen}
+                line={punishLine}
+                at={view.kind === "line" && view.which === "punish" ? view.at : null}
+                onPick={(at) => setView({ kind: "line", which: "punish", at })}
+              />
+            </div>
+          ) : null}
+          <RevealRow label={mistake.alternatives.length > 1 ? "Your better lines" : "Your better line"} shown={shown("alternatives")} onReveal={() => reveal("alternatives")}>
+            <span className="text-xs text-ink-3">{mistake.alternatives.length > 1 ? `${mistake.alternatives.length} lines` : "1 line"}</span>
           </RevealRow>
+          {shown("alternatives") ? (
+            <ol className="space-y-1.5" aria-label="Your better lines">
+              {mistake.alternatives.map((l, i) => (
+                <li key={i} className="rounded-lg border border-border px-3 py-2">
+                  <LineMoves
+                    label={`Better line ${i + 1}`}
+                    fen={mistake.fen}
+                    line={l}
+                    at={view.kind === "line" && view.which === i ? view.at : null}
+                    onPick={(at) => setView({ kind: "line", which: i, at })}
+                  />
+                </li>
+              ))}
+            </ol>
+          ) : null}
         </section>
 
         <section aria-labelledby="recall-h" className="space-y-2">
@@ -289,5 +342,27 @@ function RevealRow({ label, shown, onReveal, children }: { label: string; shown:
         </Button>
       )}
     </div>
+  );
+}
+
+/** A saved line as written; each move shows the board after it. */
+function LineMoves({ label, fen, line, at, onPick }: { label: string; fen: string; line: Line; at: number | null; onPick: (at: number) => void }) {
+  return (
+    <p className="font-mono text-sm leading-7">
+      {numberedMoves(fen, line).map((m, i) => (
+        <span key={i}>
+          {i > 0 ? " " : null}
+          {m.number ? <span className="text-ink-3">{m.number} </span> : null}
+          <button
+            type="button"
+            onClick={() => onPick(i + 1)}
+            className={cx("rounded px-0.5 font-semibold hover:bg-surface-2", at === i + 1 && "bg-accent text-accent-ink hover:bg-accent")}
+            aria-label={`${label}: show the board after ${m.san}`}
+          >
+            {m.san}
+          </button>
+        </span>
+      ))}
+    </p>
   );
 }

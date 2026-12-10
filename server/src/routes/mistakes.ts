@@ -5,12 +5,12 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { game, mistake, mistakeRevision } from "../db/schema";
 import { ApiError } from "../errors";
-import { CLASSIFICATIONS, MAX_ALTERNATIVES, RECALL_RESULTS, UCI_PATTERN, checkPosition } from "../mistakes";
+import { CLASSIFICATIONS, MAX_ALTERNATIVES, MAX_LINE_MOVES, RECALL_RESULTS, UCI_PATTERN, checkPosition, readLines } from "../mistakes";
 import type { AppEnv } from "../types";
 
 /**
- * The player's Mistake Library: positions they saved from their own games, with the move they played, the better
- * moves they recorded and their own classification, plus every attempt at recalling them. Needs a signed-in player
+ * The player's Mistake Library: positions they saved from their own games, with the move they played, how the
+ * opponent punishes it, the better lines they recorded and their own classification, plus every attempt at recalling them. Needs a signed-in player
  * (see the `requireUser` middleware in index.ts); every query is limited to that player's rows, so nobody can read
  * or change another player's records.
  *
@@ -32,7 +32,12 @@ const mistakeBody = z.object({
   ply: z.number().int().min(1).max(2000),
   fen: z.string().min(10).max(100),
   played: uci,
-  alternatives: z.array(uci).min(1).max(MAX_ALTERNATIVES),
+  // Lines of moves; a list of single moves (as the app sent before lines existed) reads as one-move lines.
+  alternatives: z.preprocess(
+    (v) => (Array.isArray(v) ? v.map((l) => (typeof l === "string" ? [l] : l)) : v),
+    z.array(z.array(uci).min(1).max(MAX_LINE_MOVES)).min(1).max(MAX_ALTERNATIVES),
+  ),
+  punishment: z.array(uci).max(MAX_LINE_MOVES).default([]),
   classification: z.enum(CLASSIFICATIONS),
   game: z.object({ white: text, black: text, date: text.optional(), result: text.optional() }),
   createdAt: when,
@@ -52,7 +57,8 @@ function toJson(row: MistakeRow, revisions: RevisionRow[]) {
     side: row.side,
     moveNumber: row.moveNumber,
     played: { uci: row.playedUci, san: row.playedSan },
-    alternatives: JSON.parse(row.alternatives) as { uci: string; san: string }[],
+    punishment: JSON.parse(row.punishment) as { uci: string; san: string }[],
+    alternatives: readLines(row.alternatives),
     classification: row.classification,
     game: JSON.parse(row.gameInfo) as { white: string; black: string; date?: string; result?: string },
     createdAt: row.createdAt.getTime(),
@@ -82,7 +88,7 @@ export const mistakes = new Hono<AppEnv>()
     const userId = c.var.user.id;
     const { id: mistakeId } = c.req.valid("param");
     const body = c.req.valid("json");
-    const checked = checkPosition(body.fen, body.played, body.alternatives);
+    const checked = checkPosition(body.fen, body.played, body.alternatives, body.punishment);
     if (typeof checked === "string") throw new ApiError(400, "invalid_position", checked);
 
     const [existing] = await db.select().from(mistake).where(and(eq(mistake.userId, userId), eq(mistake.id, mistakeId)));
@@ -110,6 +116,7 @@ export const mistakes = new Hono<AppEnv>()
       playedUci: checked.played.uci,
       playedSan: checked.played.san,
       alternatives: JSON.stringify(checked.alternatives),
+      punishment: JSON.stringify(checked.punishment),
       classification: body.classification,
       gameInfo: JSON.stringify(body.game),
       updatedAt: now,

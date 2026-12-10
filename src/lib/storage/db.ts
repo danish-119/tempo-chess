@@ -4,7 +4,7 @@ import { docsReady, readDoc, resetDocs, retryWhenOnline, writeDoc } from "@/lib/
 import { accountReady, firstSave } from "@/lib/account/session";
 import { type Progress, ProgressSchema, emptyProgress } from "@/lib/progress";
 import type { GameReview } from "@/lib/review/types";
-import { type Mistake, type MistakeInput, type RecallResult, type Revision, buildMistake, isMistake, newRecordId } from "@/lib/mistakes";
+import { type Mistake, type MistakeInput, type RecallResult, type Revision, buildMistake, newRecordId, readMistake } from "@/lib/mistakes";
 
 /**
  * Saved games, reviews, progress and the Mistake Library.
@@ -244,7 +244,8 @@ const mistakeBody = (m: Mistake) => ({
   ply: m.ply,
   fen: m.fen,
   played: m.played.uci,
-  alternatives: m.alternatives.map((a) => a.uci),
+  punishment: m.punishment.map((x) => x.uci),
+  alternatives: m.alternatives.map((line) => line.map((x) => x.uci)),
   classification: m.classification,
   game: m.game,
   createdAt: m.createdAt,
@@ -256,7 +257,10 @@ export async function listMistakes(): Promise<Mistake[]> {
     try {
       const { mistakes } = await api<{ mistakes: unknown[] }>("/api/v1/mistakes");
       memory.mistakes.clear();
-      for (const m of mistakes) if (isMistake(m)) memory.mistakes.set(m.id, m);
+      for (const raw of mistakes) {
+        const m = readMistake(raw);
+        if (m) memory.mistakes.set(m.id, m);
+      }
       mistakesLoaded = true;
     } catch (err) {
       throw wrap(err);

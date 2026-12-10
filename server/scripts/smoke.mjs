@@ -70,18 +70,19 @@ check("a change from another site is refused", (await forged("https://evil.examp
 check("a change with no Origin is refused", (await forged(null)).status, 403);
 // The Mistake Library: positions from the player's own games, their moves checked, private to them.
 const ITALIAN = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4";
-const m1 = { gameId: "g2", ply: 7, fen: ITALIAN, played: "f3g5", alternatives: ["e1g1"], classification: "mistake", game: { white: "Anna", black: "Bo", date: "2026.11.02", result: "0-1" } };
+const m1 = { gameId: "g2", ply: 7, fen: ITALIAN, played: "f3g5", alternatives: [["e1g1", "f8c5"]], punishment: ["d7d5", "e4d5", "c6a5"], classification: "mistake", game: { white: "Anna", black: "Bo", date: "2026.11.02", result: "0-1" } };
 check("a mistake needs a saved game", (await req("/api/v1/mistakes/M1abcdef", { cookie: ac, method: "PUT", body: m1 })).status, 404);
 check("save a game for mistakes", (await req("/api/v1/games/g2", { cookie: ac, method: "PUT", body: { game: { id: "g2", pgn: "1. e4 e5" } } })).status, 200);
 const saved = await req("/api/v1/mistakes/M1abcdef", { cookie: ac, method: "PUT", body: m1 });
 check("save a mistake", saved.status, 200);
-check("the server works out SAN", saved.json?.mistake?.played?.san + " " + saved.json?.mistake?.alternatives?.[0]?.san, "Ng5 O-O");
+check("the server works out SAN", saved.json?.mistake?.played?.san + " " + saved.json?.mistake?.alternatives?.[0]?.map((m) => m.san).join(" "), "Ng5 O-O Bc5");
+check("the punishment line is kept", saved.json?.mistake?.punishment?.map((m) => m.san).join(" "), "d5 exd5 Na5");
 check("side and move number", `${saved.json?.mistake?.side}${saved.json?.mistake?.moveNumber}`, "w4");
-check("an illegal better move is refused", (await req("/api/v1/mistakes/M2abcdef", { cookie: ac, method: "PUT", body: { ...m1, ply: 9, alternatives: ["e1e3"] } })).status, 400);
+check("an illegal better move is refused", (await req("/api/v1/mistakes/M2abcdef", { cookie: ac, method: "PUT", body: { ...m1, ply: 9, alternatives: [["e1g1", "e1e3"]] } })).status, 400);
 check("the same position twice is refused", (await req("/api/v1/mistakes/M2abcdef", { cookie: ac, method: "PUT", body: m1 })).status, 409);
 check("a mistake cannot move to another position", (await req("/api/v1/mistakes/M1abcdef", { cookie: ac, method: "PUT", body: { ...m1, ply: 9 } })).status, 400);
-const edited = await req("/api/v1/mistakes/M1abcdef", { cookie: ac, method: "PUT", body: { ...m1, classification: "blunder", alternatives: ["e1g1", "d2d3"] } });
-check("edit a mistake", edited.json?.mistake?.classification + " " + edited.json?.mistake?.alternatives?.length, "blunder 2");
+const edited = await req("/api/v1/mistakes/M1abcdef", { cookie: ac, method: "PUT", body: { ...m1, classification: "miss", alternatives: [["e1g1"], ["d2d3"]], punishment: [] } });
+check("edit a mistake", edited.json?.mistake?.classification + " " + edited.json?.mistake?.alternatives?.length + " " + edited.json?.mistake?.punishment?.length, "miss 2 0");
 check("editing keeps the date saved", edited.json?.mistake?.createdAt, saved.json?.mistake?.createdAt);
 check("record a revision", (await req("/api/v1/mistakes/M1abcdef/revisions/R1abcdef", { cookie: ac, method: "PUT", body: { result: "partial" } })).status, 200);
 check("a retried revision is kept once", (await req("/api/v1/mistakes/M1abcdef/revisions/R1abcdef", { cookie: ac, method: "PUT", body: { result: "partial" } })).status, 200);
