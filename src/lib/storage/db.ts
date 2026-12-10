@@ -4,9 +4,10 @@ import { docsReady, readDoc, resetDocs, retryWhenOnline, writeDoc } from "@/lib/
 import { accountReady, firstSave } from "@/lib/account/session";
 import { type Progress, ProgressSchema, emptyProgress } from "@/lib/progress";
 import type { GameReview } from "@/lib/review/types";
+import { type Mistake, type MistakeInput, type RecallResult, type Revision, buildMistake, isMistake, newRecordId } from "@/lib/mistakes";
 
 /**
- * Saved games, reviews and progress.
+ * Saved games, reviews, progress and the Mistake Library.
  *
  * A signed-in player's data lives in their account on the Tempo server; this module keeps a copy in memory so
  * pages read it instantly, and writes go to the server. This is the same for a Google account and for a guest. A
@@ -44,15 +45,19 @@ const memory = {
   games: new Map<string, SavedGame>(),
   reviews: new Map<string, GameReview>(),
   cache: new Map<string, CacheEntry>(),
+  mistakes: new Map<string, Mistake>(),
 };
 /** Whether the signed-in player's full game list has been fetched into memory. */
 let gamesLoaded = false;
+/** Whether the signed-in player's Mistake Library has been fetched into memory. */
+let mistakesLoaded = false;
 
 /** Forget everything held in memory (on sign-in, sign-out, and in tests). */
 export function resetMemory(): void {
   for (const m of Object.values(memory)) m.clear();
   outbox.clear();
   gamesLoaded = false;
+  mistakesLoaded = false;
 }
 
 /** Reset the module (tests only). */
@@ -205,7 +210,17 @@ export async function saveReview(review: GameReview): Promise<void> {
 export async function uploadMemory(): Promise<void> {
   for (const g of memory.games.values()) await send(`/api/v1/games/${encodeURIComponent(g.id)}`, "PUT", { game: g }).catch((err) => console.warn("Could not save a game:", err));
   for (const r of memory.reviews.values()) await send(`/api/v1/reviews/${encodeURIComponent(r.gameId)}`, "PUT", { review: r }).catch((err) => console.warn("Could not save a review:", err));
+  // Mistakes after their games (the API checks the game is saved), then their revisions.
+  for (const m of memory.mistakes.values()) {
+    try {
+      await send(mistakePath(m.id), "PUT", mistakeBody(m));
+      for (const r of m.revisions) await send(`${mistakePath(m.id)}/revisions/${r.id}`, "PUT", { result: r.result, at: r.at });
+    } catch (err) {
+      console.warn("Could not save a mistake:", err);
+    }
+  }
   gamesLoaded = true;
+  mistakesLoaded = true;
 }
 
 export async function getReview(gameId: string): Promise<GameReview | null> {
@@ -220,6 +235,88 @@ export async function getReview(gameId: string): Promise<GameReview | null> {
   } catch (err) {
     throw wrap(err);
   }
+}
+
+// --- the Mistake Library ---------------------------------------------------
+const mistakePath = (id: string) => `/api/v1/mistakes/${encodeURIComponent(id)}`;
+const mistakeBody = (m: Mistake) => ({
+  gameId: m.gameId,
+  ply: m.ply,
+  fen: m.fen,
+  played: m.played.uci,
+  alternatives: m.alternatives.map((a) => a.uci),
+  classification: m.classification,
+  game: m.game,
+  createdAt: m.createdAt,
+});
+
+/** The player's saved mistakes, newest first. */
+export async function listMistakes(): Promise<Mistake[]> {
+  if ((await signedIn()) && !mistakesLoaded) {
+    try {
+      const { mistakes } = await api<{ mistakes: unknown[] }>("/api/v1/mistakes");
+      memory.mistakes.clear();
+      for (const m of mistakes) if (isMistake(m)) memory.mistakes.set(m.id, m);
+      mistakesLoaded = true;
+    } catch (err) {
+      throw wrap(err);
+    }
+  }
+  return [...memory.mistakes.values()].sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function getMistake(id: string): Promise<Mistake | null> {
+  return memory.mistakes.get(id) ?? (await listMistakes()).find((m) => m.id === id) ?? null;
+}
+
+/** The saved mistake for one move of a game, if there is one. */
+export async function findMistake(gameId: string, ply: number): Promise<Mistake | null> {
+  return (await listMistakes()).find((m) => m.gameId === gameId && m.ply === ply) ?? null;
+}
+
+/** Save a new mistake, or change the one with `id` (its position stays; its date saved and revisions are kept). */
+export async function saveMistake(input: MistakeInput, id?: string): Promise<Mistake> {
+  const previous = id ? await getMistake(id) : await findMistake(input.gameId, input.ply);
+  const record = buildMistake(input, previous);
+  if (typeof record === "string") throw new StorageError("UNKNOWN", record);
+  if (await signedIn()) {
+    try {
+      await send(mistakePath(record.id), "PUT", mistakeBody(record));
+    } catch (err) {
+      throw wrap(err);
+    }
+  }
+  memory.mistakes.set(record.id, record);
+  firstSave();
+  return record;
+}
+
+export async function deleteMistake(id: string): Promise<void> {
+  if (await signedIn()) {
+    try {
+      await send(mistakePath(id), "DELETE");
+    } catch (err) {
+      throw wrap(err);
+    }
+  }
+  memory.mistakes.delete(id);
+}
+
+/** Record how well the player recalled a mistake. */
+export async function recordRevision(mistakeId: string, result: RecallResult): Promise<Revision> {
+  const m = await getMistake(mistakeId);
+  if (!m) throw new StorageError("UNKNOWN", "That mistake is no longer in your library.");
+  const revision: Revision = { id: newRecordId(10), result, at: Date.now() };
+  if (await signedIn()) {
+    try {
+      await send(`${mistakePath(mistakeId)}/revisions/${revision.id}`, "PUT", { result, at: revision.at });
+    } catch (err) {
+      throw wrap(err);
+    }
+  }
+  memory.mistakes.set(mistakeId, { ...m, revisions: [...m.revisions, revision] });
+  firstSave();
+  return revision;
 }
 
 // --- HTTP cache (public Chess.com responses, for this visit only) -----------
