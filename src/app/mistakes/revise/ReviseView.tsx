@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Eye, FlipVertical2, RotateCcw } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Eye, FlipVertical2, Pause, Play, RotateCcw, X } from "lucide-react";
 import { MoveClassBadge } from "@/components/analysis/MoveClassBadge";
 import { Board, type BoardArrow } from "@/components/board/Board";
 import { useAccount } from "@/components/providers/AccountProvider";
@@ -148,7 +148,57 @@ function Revise({ mistake, hasGame, next, position, filter }: { mistake: Mistake
   const tried = view.kind === "try" && view.moves.length ? view.moves : null;
   const triedVerdict = tried && shown("alternatives") ? mistake.alternatives.some((l) => l[0]?.uci === tried[0].uci) : null;
   const sideName = mistake.side === "w" ? "White" : "Black";
-  const lineLength = view.kind === "line" ? (view.which === "punish" ? punishLine.length : (mistake.alternatives[view.which]?.length ?? 0)) : 0;
+  const lineOf = (which: "punish" | number): Line => (which === "punish" ? punishLine : (mistake.alternatives[which] ?? []));
+  const lineLength = view.kind === "line" ? lineOf(view.which).length : 0;
+  const lineName = (which: "punish" | number) => (which === "punish" ? "How it is punished" : `Better line ${which + 1}`);
+
+  // Playing a line: the board steps forward on its own, a move a second, until the end or until paused.
+  const [playing, setPlaying] = useState(false);
+  const atEnd = view.kind === "line" && view.at >= lineLength;
+  useEffect(() => {
+    if (!playing || view.kind !== "line" || view.at >= lineLength) return;
+    const t = setTimeout(
+      () => {
+        setView({ ...view, at: view.at + 1 });
+        if (view.at + 1 >= lineLength) setPlaying(false);
+      },
+      view.at === 0 ? 600 : 1000,
+    );
+    return () => clearTimeout(t);
+  }, [playing, view, lineLength]);
+
+  /** Show a line on the board from the saved position and play it through. */
+  const playLine = (which: "punish" | number) => {
+    setView({ kind: "line", which, at: 0 });
+    setPlaying(true);
+  };
+  const step = (at: number) => {
+    if (view.kind !== "line") return;
+    setPlaying(false);
+    setView({ ...view, at: Math.max(0, Math.min(lineLength, at)) });
+  };
+  const closeLine = () => {
+    setPlaying(false);
+    setView({ kind: "try", moves: [] });
+  };
+
+  // The arrow keys step through the line on the board.
+  const stepRef = useRef(step);
+  useEffect(() => {
+    stepRef.current = step;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select")) return;
+      if (view.kind !== "line") return;
+      if (e.key === "ArrowRight") stepRef.current(view.at + 1);
+      else if (e.key === "ArrowLeft") stepRef.current(view.at - 1);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view]);
 
   return (
     <div className="mx-auto grid max-w-6xl gap-4 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
@@ -170,19 +220,9 @@ function Revise({ mistake, hasGame, next, position, filter }: { mistake: Mistake
             <span className={cx("mr-1.5 inline-block size-3 rounded-full border border-border align-middle", mistake.side === "w" ? "bg-white" : "bg-black")} aria-hidden />
             {sideName} to move · Move {moveNumberLabel(mistake)}
           </p>
-          <div className="flex items-center">
-            {view.kind === "line" ? (
-              <>
-                <IconButton label="One move back" onClick={() => setView({ ...view, at: Math.max(0, view.at - 1) })} disabled={view.at === 0}>
-                  <ChevronLeft className="size-5" aria-hidden />
-                </IconButton>
-                <IconButton label="One move forward" onClick={() => setView({ ...view, at: Math.min(lineLength, view.at + 1) })} disabled={view.at >= lineLength}>
-                  <ChevronRight className="size-5" aria-hidden />
-                </IconButton>
-              </>
-            ) : null}
-            {boardMoves.length || view.kind === "line" ? (
-              <Button size="sm" variant="ghost" onClick={() => setView({ kind: "try", moves: [] })}>
+          <div className="flex shrink-0 items-center">
+            {view.kind === "try" && boardMoves.length ? (
+              <Button size="sm" variant="ghost" onClick={closeLine} className="whitespace-nowrap">
                 <RotateCcw className="size-4" aria-hidden /> Back to the position
               </Button>
             ) : null}
@@ -191,6 +231,52 @@ function Revise({ mistake, hasGame, next, position, filter }: { mistake: Mistake
             </IconButton>
           </div>
         </div>
+        {view.kind === "line" ? (
+          <div className="mt-2 rounded-xl border border-accent/50 bg-accent-soft/40 px-3 py-2" role="group" aria-label="Line on the board">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <p className="min-w-0 text-sm">
+                <span className="font-medium">{lineName(view.which)}</span>{" "}
+                <span className="whitespace-nowrap text-ink-3 tabular">
+                  · move {view.at} of {lineLength}
+                </span>
+              </p>
+              <div className="flex items-center">
+                <IconButton label="Start of the line" onClick={() => step(0)} disabled={view.at === 0} className="size-9">
+                  <ChevronsLeft className="size-4" aria-hidden />
+                </IconButton>
+                <IconButton label="One move back" onClick={() => step(view.at - 1)} disabled={view.at === 0} className="size-9">
+                  <ChevronLeft className="size-5" aria-hidden />
+                </IconButton>
+                {playing ? (
+                  <IconButton label="Pause" onClick={() => setPlaying(false)} className="size-9">
+                    <Pause className="size-4" aria-hidden />
+                  </IconButton>
+                ) : (
+                  <IconButton
+                    label={atEnd ? "Play the line again" : "Play the line"}
+                    onClick={() => {
+                      if (atEnd) setView({ ...view, at: 0 });
+                      setPlaying(true);
+                    }}
+                    className="size-9"
+                  >
+                    <Play className="size-4" aria-hidden />
+                  </IconButton>
+                )}
+                <IconButton label="One move forward" onClick={() => step(view.at + 1)} disabled={atEnd} className="size-9">
+                  <ChevronRight className="size-5" aria-hidden />
+                </IconButton>
+                <IconButton label="End of the line" onClick={() => step(lineLength)} disabled={atEnd} className="size-9">
+                  <ChevronsRight className="size-4" aria-hidden />
+                </IconButton>
+                <IconButton label="Back to the position" onClick={closeLine} className="size-9">
+                  <X className="size-4" aria-hidden />
+                </IconButton>
+              </div>
+            </div>
+            <LineMoves label="Line on the board" fen={mistake.fen} line={lineOf(view.which)} at={view.at} onPick={step} />
+          </div>
+        ) : null}
       </section>
 
       <aside className="card h-fit space-y-5 p-4" aria-label="Revision">
@@ -226,16 +312,18 @@ function Revise({ mistake, hasGame, next, position, filter }: { mistake: Mistake
             <span className="font-mono text-base font-semibold">{mistake.played.san}</span>
           </RevealRow>
           {shown("played") && mistake.punishment.length ? (
-            <div className="rounded-lg border border-border px-3 py-2">
-              <p className="text-xs text-ink-3">How it is punished</p>
-              <LineMoves
-                label="How it is punished"
-                fen={mistake.fen}
-                line={punishLine}
-                at={view.kind === "line" && view.which === "punish" ? view.at : null}
-                onPick={(at) => setView({ kind: "line", which: "punish", at })}
-              />
-            </div>
+            <LineCard
+              name="How it is punished"
+              fen={mistake.fen}
+              line={punishLine}
+              active={view.kind === "line" && view.which === "punish"}
+              at={view.kind === "line" && view.which === "punish" ? view.at : null}
+              onPlay={() => playLine("punish")}
+              onPick={(at) => {
+                setPlaying(false);
+                setView({ kind: "line", which: "punish", at });
+              }}
+            />
           ) : null}
           <RevealRow label={mistake.alternatives.length > 1 ? "Your better lines" : "Your better line"} shown={shown("alternatives")} onReveal={() => reveal("alternatives")}>
             <span className="text-xs text-ink-3">{mistake.alternatives.length > 1 ? `${mistake.alternatives.length} lines` : "1 line"}</span>
@@ -243,13 +331,18 @@ function Revise({ mistake, hasGame, next, position, filter }: { mistake: Mistake
           {shown("alternatives") ? (
             <ol className="space-y-1.5" aria-label="Your better lines">
               {mistake.alternatives.map((l, i) => (
-                <li key={i} className="rounded-lg border border-border px-3 py-2">
-                  <LineMoves
-                    label={`Better line ${i + 1}`}
+                <li key={i}>
+                  <LineCard
+                    name={`Better line ${i + 1}`}
                     fen={mistake.fen}
                     line={l}
+                    active={view.kind === "line" && view.which === i}
                     at={view.kind === "line" && view.which === i ? view.at : null}
-                    onPick={(at) => setView({ kind: "line", which: i, at })}
+                    onPlay={() => playLine(i)}
+                    onPick={(at) => {
+                      setPlaying(false);
+                      setView({ kind: "line", which: i, at });
+                    }}
                   />
                 </li>
               ))}
@@ -259,7 +352,7 @@ function Revise({ mistake, hasGame, next, position, filter }: { mistake: Mistake
 
         <section aria-labelledby="recall-h" className="space-y-2">
           <h3 id="recall-h" className="text-sm font-medium">How well did you remember?</h3>
-          <div className="grid gap-1.5 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+          <div className="grid gap-1.5 sm:grid-cols-3 lg:grid-cols-1">
             {RECALL_RESULTS.map((r) => (
               <Button
                 key={r.id}
@@ -350,19 +443,52 @@ function LineMoves({ label, fen, line, at, onPick }: { label: string; fen: strin
   return (
     <p className="font-mono text-sm leading-7">
       {numberedMoves(fen, line).map((m, i) => (
-        <span key={i}>
+        <Fragment key={i}>
           {i > 0 ? " " : null}
-          {m.number ? <span className="text-ink-3">{m.number} </span> : null}
-          <button
-            type="button"
-            onClick={() => onPick(i + 1)}
-            className={cx("rounded px-0.5 font-semibold", at === i + 1 ? "bg-accent text-accent-ink" : "hover:bg-surface-2")}
-            aria-label={`${label}: show the board after ${m.san}`}
-          >
-            {m.san}
-          </button>
-        </span>
+          <span className="whitespace-nowrap">
+            {m.number ? <span className="text-ink-3">{m.number} </span> : null}
+            <button
+              type="button"
+              onClick={() => onPick(i + 1)}
+              className={cx("rounded px-0.5 font-semibold", at === i + 1 ? "bg-accent text-accent-ink" : "hover:bg-surface-2")}
+              aria-label={`${label}: show the board after ${m.san}`}
+            >
+              {m.san}
+            </button>
+          </span>
+        </Fragment>
       ))}
     </p>
+  );
+}
+
+/** A revealed line: its name, a button that plays it on the board, and its moves (each shows the board after it). */
+function LineCard({
+  name,
+  fen,
+  line,
+  active,
+  at,
+  onPlay,
+  onPick,
+}: {
+  name: string;
+  fen: string;
+  line: Line;
+  active: boolean;
+  at: number | null;
+  onPlay: () => void;
+  onPick: (at: number) => void;
+}) {
+  return (
+    <div className={cx("rounded-lg border px-3 py-2", active ? "border-accent bg-accent-soft/40" : "border-border")}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-ink-3">{name}</p>
+        <Button size="sm" variant="ghost" onClick={onPlay} className="h-7 shrink-0 whitespace-nowrap px-2" aria-label={`Play ${name.toLowerCase()} on the board`}>
+          <Play className="size-3.5" aria-hidden /> Play on board
+        </Button>
+      </div>
+      <LineMoves label={name} fen={fen} line={line} at={at} onPick={onPick} />
+    </div>
   );
 }

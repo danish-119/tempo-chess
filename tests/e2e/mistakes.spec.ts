@@ -114,8 +114,23 @@ test.describe("Mistake Library", () => {
     // A revealed line can be stepped through on the board.
     await page.getByRole("button", { name: "Better line 1: show the board after Bb5+" }).click();
     await expect(page.locator('#tempo-revise-board [data-square="b5"] [data-piece]')).toHaveCount(1);
-    await page.getByRole("button", { name: "One move forward" }).click();
-    await page.getByRole("button", { name: "Back to the position" }).click();
+    const player = page.getByRole("group", { name: "Line on the board" });
+    await expect(player).toContainText("move 2 of 3");
+    await player.getByRole("button", { name: "One move forward" }).click();
+    await expect(player).toContainText("move 3 of 3");
+    // Playing a line from the start: the board plays its moves one by one.
+    await page.getByRole("button", { name: "Play how it is punished on the board" }).click();
+    await expect(player).toContainText("How it is punished");
+    await expect(player).toContainText("move 4 of 4", { timeout: 15_000 });
+    await expect(page.locator('#tempo-revise-board [data-square="f3"] [data-piece]')).toHaveCount(1); // 7. Qf3+
+    await expect(player.getByRole("button", { name: "Play the line again" })).toBeVisible();
+    // The arrow keys step through it.
+    await player.getByRole("button", { name: "Start of the line" }).click();
+    await expect(player).toContainText("move 0 of 4");
+    await page.keyboard.press("ArrowRight");
+    await expect(player).toContainText("move 1 of 4");
+    await player.getByRole("button", { name: "Back to the position" }).click();
+    await expect(player).toHaveCount(0);
 
     // Record the attempt; it is kept.
     await page.getByRole("button", { name: "Partly remembered" }).click();
