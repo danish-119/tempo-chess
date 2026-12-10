@@ -587,7 +587,7 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
                     setAutoplay(false);
                     setMistakeOpen(true);
                   }}
-                  disabled={!mistakeTarget || reviewing}
+                  disabled={!mistakeTarget}
                   className={savedMistake ? "text-accent" : undefined}
                 >
                   {savedMistake ? <BookmarkCheck className="size-5" aria-hidden /> : <BookmarkPlus className="size-5" aria-hidden />}
