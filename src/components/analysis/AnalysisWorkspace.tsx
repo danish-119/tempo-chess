@@ -18,6 +18,7 @@ import { useSettings } from "@/components/providers/SettingsProvider";
 import { Alert, Button, ButtonLink, IconButton, SectionTitle, Tabs, inputClass } from "@/components/ui/primitives";
 import { BoardPageSkeleton, PanelSkeleton } from "@/components/ui/Skeleton";
 import { copyText, useAnnouncer } from "@/hooks/useAnnouncer";
+import { useBoardOrientation } from "@/hooks/useBoardOrientation";
 import { useEngine } from "@/hooks/useEngine";
 import { useLiveAnalysis } from "@/hooks/useLiveAnalysis";
 import { useReview } from "@/hooks/useReview";
@@ -140,10 +141,13 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
   const { settings } = useSettings();
   const [game, setGame] = useState(initialGame);
   const [nav, dispatch] = useReducer(navReducer, initNav(initialGame, initialPly));
-  const [orientation, setOrientation] = useState<"white" | "black">(() => {
-    const me = settings.chessComUsername.toLowerCase();
-    return me && initialGame.metadata.black.toLowerCase() === me ? "black" : "white";
-  });
+  // The player's side at the bottom when we know it, unless they have pinned a side (see useBoardOrientation).
+  const me = settings.chessComUsername.toLowerCase();
+  const { orientation, flip } = useBoardOrientation(me && initialGame.metadata.black.toLowerCase() === me ? "black" : "white");
+  const flipRef = useRef(flip);
+  useEffect(() => {
+    flipRef.current = flip;
+  }, [flip]);
   const [liveEnabled, setLiveEnabled] = useState(settings.autoAnalyze);
   const [preset, setPreset] = useState<ReviewSettings["preset"]>(settings.reviewPreset);
   const [tab, setTabState] = useState<SideTab>(
@@ -277,7 +281,7 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
         End: () => dispatch({ type: "last" }),
         ArrowUp: () => dispatch({ type: "first" }),
         ArrowDown: () => dispatch({ type: "last" }),
-        f: () => setOrientation((o) => (o === "white" ? "black" : "white")),
+        f: () => flipRef.current(),
         Escape: () => {
           setRetry(null);
           dispatch({ type: "exit-variation" });
@@ -547,7 +551,7 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
                 <option value={3000}>3s</option>
                 {hasRealTime ? <option value={REAL_TIME}>Real time</option> : null}
               </select>
-              <IconButton label="Flip board (F)" onClick={() => setOrientation((o) => (o === "white" ? "black" : "white"))}>
+              <IconButton label="Flip board (F)" onClick={flip}>
                 <FlipVertical2 className="size-5" aria-hidden />
               </IconButton>
             </div>

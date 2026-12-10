@@ -31,6 +31,8 @@ export const SettingsSchema = z.object({
   /** The coach reads its feedback and hints aloud (browser speech synthesis). */
   coachVoice: z.boolean().default(true),
   chessComUsername: z.string().max(25).default(""),
+  /** Which side is at the bottom of viewing boards: each screen's own choice, or White or Black always (see lib/orientation). */
+  boardOrientation: z.enum(["auto", "white", "black"]).default("auto"),
 });
 
 export type Settings = z.infer<typeof SettingsSchema>;

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Chess } from "chess.js";
-import { Check, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Copy, Eye, Flag, Handshake, Search, Share2, Wifi, WifiOff, X } from "lucide-react";
+import { Check, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Copy, Eye, Flag, FlipVertical2, Handshake, Search, Share2, Wifi, WifiOff, X } from "lucide-react";
 import { Avatar } from "@/components/account/Avatar";
 import { usePlayAs } from "@/components/account/PlayAsDialog";
 import { Board } from "@/components/board/Board";
@@ -13,6 +13,7 @@ import { useAccount } from "@/components/providers/AccountProvider";
 import { Alert, Button, ButtonLink, IconButton, cx } from "@/components/ui/primitives";
 import { BoardPageSkeleton } from "@/components/ui/Skeleton";
 import { copyText } from "@/hooks/useAnnouncer";
+import { useBoardOrientation } from "@/hooks/useBoardOrientation";
 import { useSound } from "@/hooks/useSound";
 import { ApiError, api } from "@/lib/api";
 import { applyUci } from "@/lib/chess/line";
@@ -300,7 +301,11 @@ function Playing({ game, s }: { game: LiveGame; s: LiveState }) {
   const live = s.status === "playing";
   const now = useNow(live && !!s.clock);
   const me: Color | null = s.you === "spectator" ? null : s.you;
-  const bottom: Color = me ?? "w";
+  // A seated player keeps their own side at the bottom and may turn the board for this game only; a spectator is
+  // watching, so their saved board orientation applies (see useBoardOrientation).
+  const [flipped, setFlipped] = useState(false);
+  const watching = useBoardOrientation("white");
+  const bottom: Color = me ? (flipped ? opposite(me) : me) : watching.orientation === "white" ? "w" : "b";
   const top = opposite(bottom);
   const toMove: Color = s.moves.length % 2 === 0 ? "w" : "b";
 
@@ -366,6 +371,9 @@ function Playing({ game, s }: { game: LiveGame; s: LiveState }) {
             </IconButton>
             <IconButton label="Latest move" onClick={() => setView(null)} disabled={!viewing}>
               <ChevronLast className="size-5" aria-hidden />
+            </IconButton>
+            <IconButton label="Flip board" onClick={() => (me ? setFlipped((f) => !f) : watching.flip())}>
+              <FlipVertical2 className="size-5" aria-hidden />
             </IconButton>
           </div>
           {viewing ? (

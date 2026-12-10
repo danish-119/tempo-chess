@@ -5,12 +5,19 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAccount } from "@/components/providers/AccountProvider";
 import { useSettings } from "@/components/providers/SettingsProvider";
+import type { Settings } from "@/lib/settings";
 import { Button, Field, Toggle, cx, inputClass } from "@/components/ui/primitives";
 import { detectSupport, recommendedThreads, resetEngine } from "@/lib/engine/client";
 import { REVIEW_PRESETS } from "@/lib/review/review";
 import { BOARD_THEMES, PIECE_SETS, boardTheme, pieceUrl } from "@/lib/appearance";
 import { playSound } from "@/lib/sound";
 import { SITE } from "@/lib/site";
+
+const ORIENTATION_CHOICES: [Settings["boardOrientation"], string][] = [
+  ["auto", "Auto: your side"],
+  ["white", "White"],
+  ["black", "Black"],
+];
 
 type TabId = "appearance" | "sound" | "engine" | "data";
 const TABS: { id: TabId; label: string; Icon: typeof Palette }[] = [
@@ -117,6 +124,22 @@ export function SettingsView() {
                     </label>
                   ))}
                 </div>
+              </fieldset>
+              <fieldset className="mt-4">
+                <legend className="mb-1.5 text-sm font-medium">At the bottom of the board</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {ORIENTATION_CHOICES.map(([id, label]) => (
+                    <label key={id} className="cursor-pointer">
+                      <input type="radio" name="boardOrientation" className="peer sr-only" checked={settings.boardOrientation === id} onChange={() => update({ boardOrientation: id })} />
+                      <span className="inline-flex h-8 items-center rounded-full border border-border px-3 text-xs font-medium text-ink-2 peer-checked:border-accent peer-checked:bg-accent-soft peer-checked:text-ink peer-focus-visible:ring-2 peer-focus-visible:ring-accent">
+                        {label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-xs text-ink-3">
+                  For reviews, saved games, the analysis board and your Mistake Library. Flipping the board there changes this too. Puzzles, lessons and games you play keep your side at the bottom.
+                </p>
               </fieldset>
             </Group>
 
