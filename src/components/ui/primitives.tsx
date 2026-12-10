@@ -219,7 +219,8 @@ export function Tabs<T extends string>({
   label,
   className,
 }: {
-  tabs: { id: T; label: React.ReactNode }[];
+  /** `short` is shown instead of `label` on phones (the tab keeps `label` as its name). */
+  tabs: { id: T; label: React.ReactNode; short?: string }[];
   value: T;
   onChange: (id: T) => void;
   label: string;
@@ -248,12 +249,20 @@ export function Tabs<T extends string>({
           aria-selected={t.id === value}
           tabIndex={t.id === value ? 0 : -1}
           onClick={() => onChange(t.id)}
+          aria-label={t.short && typeof t.label === "string" ? t.label : undefined}
           className={cx(
-            "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+            "rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors",
             t.id === value ? "bg-surface text-ink shadow-sm" : "text-ink-2 hover:text-ink",
           )}
         >
-          {t.label}
+          {t.short ? (
+            <>
+              <span className="sm:hidden">{t.short}</span>
+              <span className="max-sm:hidden">{t.label}</span>
+            </>
+          ) : (
+            t.label
+          )}
         </button>
       ))}
     </div>

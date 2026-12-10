@@ -210,7 +210,7 @@ function GuestProfile({ player, next }: { player: Player; next: string | null })
   return (
     <div className="mx-auto w-full max-w-xl space-y-4">
       <section className="rounded-2xl border border-border bg-surface p-5 shadow-[var(--shadow)]">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <Avatar name={player.name} image={player.image} size={64} />
           <div className="min-w-0 flex-1">
             <h1 className="display truncate text-3xl">{player.name}</h1>
@@ -218,7 +218,7 @@ function GuestProfile({ player, next }: { player: Player; next: string | null })
           </div>
           {editing ? null : (
             <Button variant="secondary" onClick={() => setEditing(true)}>
-              <Pencil className="size-4" aria-hidden /> Change name and picture
+              <Pencil className="size-4" aria-hidden /> Edit profile
             </Button>
           )}
         </div>
@@ -259,10 +259,10 @@ function Profile({ player }: { player: Player }) {
             <h1 className="display truncate text-3xl">{player.name}</h1>
             <p className="truncate text-sm text-ink-3">{player.email}</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 whitespace-nowrap">
             {editing ? null : (
               <Button variant="secondary" onClick={() => setEditing(true)}>
-                <Pencil className="size-4" aria-hidden /> Change name and picture
+                <Pencil className="size-4" aria-hidden /> Edit profile
               </Button>
             )}
             <Button

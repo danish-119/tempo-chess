@@ -207,8 +207,8 @@ export function MistakeLibrary() {
                     <span className="font-mono text-sm font-semibold">#{m.id}</span>
                     <MoveClassBadge classification={reviewClass(m.classification)} size="sm" />
                   </div>
-                  <p className="truncate text-sm">
-                    Move {moveNumberLabel(m)} · {m.side === "w" ? "White" : "Black"} to move
+                  <p className="text-sm">
+                    Move {moveNumberLabel(m)} · <span className="whitespace-nowrap">{m.side === "w" ? "White" : "Black"} to move</span>
                   </p>
                   <p className="truncate text-xs text-ink-3">
                     {load.gameIds.has(m.gameId) ? (
@@ -223,8 +223,15 @@ export function MistakeLibrary() {
                     {date ? ` · ${date}` : ""}
                   </p>
                   <p className="text-xs text-ink-3">
-                    Saved {formatDay(m.createdAt)}
-                    {last ? ` · revised ${m.revisions.length}× · last: ${recallLabel(last.result).toLowerCase()}` : " · not revised yet"}
+                    <span className="whitespace-nowrap">Saved {formatDay(m.createdAt)}</span> ·{" "}
+                    {last ? (
+                      <>
+                        <span className="whitespace-nowrap">revised {m.revisions.length}×</span> ·{" "}
+                        <span className="whitespace-nowrap">last: {recallLabel(last.result).toLowerCase()}</span>
+                      </>
+                    ) : (
+                      <span className="whitespace-nowrap">not revised yet</span>
+                    )}
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">

@@ -72,7 +72,7 @@ test.describe("accounts", () => {
     await expect(page.getByRole("heading", { name })).toBeVisible();
     await expect(page.getByRole("button", { name: new RegExp(`Your Tempo ID is ${tag.split("").join(" ")}`) })).toBeVisible();
 
-    await page.getByRole("button", { name: "Change name and picture" }).click();
+    await page.getByRole("button", { name: "Edit profile" }).click();
     await page.getByLabel("Your name").fill("Anna Karpova");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Anna Karpova" })).toBeVisible();

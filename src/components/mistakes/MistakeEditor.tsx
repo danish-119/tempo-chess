@@ -1,7 +1,7 @@
 "use client";
 
 import { Chess } from "chess.js";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, ChevronsLeft, Cpu, Plus, Undo2, X } from "lucide-react";
 import { Board, type BoardArrow } from "@/components/board/Board";
 import { useSettings } from "@/components/providers/SettingsProvider";
@@ -415,18 +415,20 @@ function LineRow({
     >
       <p className="min-w-0 flex-1 font-mono text-sm leading-7">
         {moves.map((m, i) => (
-          <span key={i}>
+          <Fragment key={i}>
             {i > 0 ? " " : null}
-            {m.number ? <span className="text-ink-3">{m.number} </span> : null}
-            <button
-              type="button"
-              onClick={() => onPick(i + 1 - offset)}
-              className={cx("rounded px-0.5", cursor === i + 1 ? "bg-accent text-accent-ink" : "hover:bg-surface-2", offset === 1 && i === 0 && "text-ink-3")}
-              aria-label={`${label}: show the board after ${m.san}`}
-            >
-              {m.san}
-            </button>
-          </span>
+            <span className="whitespace-nowrap">
+              {m.number ? <span className="text-ink-3">{m.number} </span> : null}
+              <button
+                type="button"
+                onClick={() => onPick(i + 1 - offset)}
+                className={cx("rounded px-0.5", cursor === i + 1 ? "bg-accent text-accent-ink" : "hover:bg-surface-2", offset === 1 && i === 0 && "text-ink-3")}
+                aria-label={`${label}: show the board after ${m.san}`}
+              >
+                {m.san}
+              </button>
+            </span>
+          </Fragment>
         ))}
         {empty && line.length <= offset ? <span className="ml-2 font-sans text-ink-3">{empty}</span> : null}
       </p>
