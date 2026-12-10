@@ -201,3 +201,31 @@ export function isMistake(v: unknown): v is Mistake {
     Array.isArray(m.revisions)
   );
 }
+
+/** The library's search, filter and sort as query parameters (empty when they are the defaults), so revision can follow the same order. */
+export function filterToParams(f: MistakeFilter): Record<string, string | null> {
+  return {
+    q: f.query.trim() || null,
+    class: f.classification === "all" ? null : f.classification,
+    sort: f.sort === "newest" ? null : f.sort,
+  };
+}
+
+export function filterFromParams(get: (key: string) => string | null): MistakeFilter {
+  const c = get("class");
+  return {
+    query: get("q") ?? "",
+    classification: CLASSIFICATIONS.some((x) => x.id === c) ? (c as Classification) : "all",
+    sort: get("sort") === "oldest" ? "oldest" : "newest",
+  };
+}
+
+/** A link to revise `id`, keeping the library's search, filter and sort. */
+export function reviseHref(id: string, f: MistakeFilter): string {
+  const params = new URLSearchParams({ id });
+  for (const [k, v] of Object.entries(filterToParams(f))) if (v) params.set(k, v);
+  return `/mistakes/revise?${params.toString()}`;
+}
+
+/** A date for display, such as 10 Dec 2026. */
+export const formatDay = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccount } from "@/lib/account/session";
 import { parseSingleGame } from "@/lib/chess/pgn";
-import { type Mistake, type MistakeInput, buildMistake, filterMistakes, mistakeDraft, moveNumberLabel } from "@/lib/mistakes";
+import { type Mistake, type MistakeInput, buildMistake, filterFromParams, filterMistakes, filterToParams, mistakeDraft, moveNumberLabel, reviseHref } from "@/lib/mistakes";
 import { deleteMistake, findMistake, listMistakes, recordRevision, saveGame, saveMistake, uploadMemory } from "@/lib/storage/db";
 
 // 1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 6. Nxf7
@@ -63,6 +63,22 @@ describe("mistake records", () => {
     expect(filterMistakes([a, b], { ...all, query: "dmitri" }).map((m) => m.id)).toEqual(["BBBB3333"]);
     expect(filterMistakes([a, b], { ...all, query: "2026-12" }).map((m) => m.id)).toEqual(["BBBB3333"]);
     expect(filterMistakes([a, b], { ...all, query: "Nxd5" })).toEqual([]);
+  });
+});
+
+describe("the library's order in the address", () => {
+  it("leaves defaults out and round-trips the rest, so revision follows the library's order", () => {
+    expect(filterToParams({ query: "", classification: "all", sort: "newest" })).toEqual({ q: null, class: null, sort: null });
+    const f = { query: "bo", classification: "blunder" as const, sort: "oldest" as const };
+    const params = new URLSearchParams(reviseHref("K7F2QD9A", f).split("?")[1]);
+    expect(params.get("id")).toBe("K7F2QD9A");
+    expect(filterFromParams((k) => params.get(k))).toEqual(f);
+    expect(reviseHref("K7F2QD9A", { query: "", classification: "all", sort: "newest" })).toBe("/mistakes/revise?id=K7F2QD9A");
+  });
+
+  it("ignores unknown values", () => {
+    const params = new URLSearchParams("class=brilliant&sort=sideways");
+    expect(filterFromParams((k) => params.get(k))).toEqual({ query: "", classification: "all", sort: "newest" });
   });
 });
 
