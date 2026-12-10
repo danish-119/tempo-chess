@@ -4,7 +4,7 @@ import { apiUp, clearRateLimits, signedInPlayer } from "./local-api";
 /**
  * The Mistake Library, end to end with the local API: save a mistake from a game's review, find it in the library,
  * revise it with every answer hidden until revealed, record the attempt, edit and delete it; and another player
- * cannot open it. Also: the board orientation is remembered across viewing screens. Needs the local API (see
+ * cannot open it. Also: a linked Chess.com account decides the board orientation of the player's games. Needs the local API (see
  * account.spec.ts).
  */
 const PGN = `[Event "Mistake library"]
@@ -17,10 +17,10 @@ const PGN = `[Event "Mistake library"]
 /** The square drawn first (top-left): a8 when White is at the bottom, h1 when Black is. */
 const topLeft = (page: Page, board: string) => page.locator(`#${board}-board [data-square]`).first().getAttribute("data-square");
 
-async function openGame(page: Page): Promise<string> {
+async function openGame(page: Page, pgn = PGN): Promise<string> {
   await page.goto("/review");
   await page.getByRole("tab", { name: "Paste PGN / link" }).click();
-  await page.getByLabel("PGN or game link").fill(PGN);
+  await page.getByLabel("PGN or game link").fill(pgn);
   await page.getByRole("button", { name: "Load game" }).click();
   await page.waitForURL(/\/analyze\?game=/);
   return new URL(page.url()).searchParams.get("game")!;
@@ -136,25 +136,59 @@ test.describe("Mistake Library", () => {
     await page.context().close();
   });
 
-  test("the board orientation is remembered across viewing screens and visits, without changing the game", async ({ browser }) => {
+  test("a linked Chess.com account puts the player's side at the bottom of their games; flipping is for that board only", async ({ browser }) => {
     const { page } = await signedInPlayer(browser, "Flo");
-    const gameId = await openGame(page);
-    await page.goto(`/analyze?game=${encodeURIComponent(gameId)}&ply=4`);
+    // Chess.com is not reached from the tests: "bobby" exists there, anyone else does not.
+    await page.route("https://api.chess.com/pub/player/**", (route) => {
+      const name = new URL(route.request().url()).pathname.split("/").pop();
+      return name === "bobby"
+        ? route.fulfill({ json: { username: "bobby", url: "https://www.chess.com/member/bobby" } })
+        : route.fulfill({ status: 404, json: { code: 0, message: "not found" } });
+    });
+    const gameId = await openGame(page, PGN.replace('[Black "Bo"]', '[Black "Bobby"]')); // Anna (White) vs Bobby (Black)
+    const game = `/analyze?game=${encodeURIComponent(gameId)}&ply=4`;
+
+    // Not linked: White at the bottom.
+    await page.goto(game);
     await expect.poll(() => topLeft(page, "tempo-board")).toBe("a8");
+
+    // Link the account on the Account page; the name is checked with Chess.com first.
+    await page.goto("/account");
+    await page.getByRole("button", { name: "Link Chess.com" }).click();
+    await page.getByLabel("Chess.com username").fill("nobody-here");
+    await page.getByRole("button", { name: "Link", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Your Chess.com account" }).getByRole("alert")).toContainText("no player with that username");
+    await page.getByLabel("Chess.com username").fill("https://www.chess.com/member/Bobby");
+    await page.getByRole("button", { name: "Link", exact: true }).click();
+    await expect(page.getByText("Linked to bobby.")).toBeVisible();
+    await page.waitForTimeout(1000); // settings are saved 400 ms after a change
+
+    // Bobby's game now has Black at the bottom, on this visit and the next.
+    await page.goto(game);
+    await expect.poll(() => topLeft(page, "tempo-board")).toBe("h1");
+    await expect(page.getByText(/Move 2 · White to move/)).toBeVisible(); // the position is unchanged
+
+    // Flipping turns only this board, and is not remembered.
     await page.getByRole("button", { name: "Flip board (F)" }).click();
-    await expect.poll(() => topLeft(page, "tempo-board")).toBe("h1");
-    // The position is unchanged.
-    await expect(page.getByText(/Move 2 · White to move/)).toBeVisible();
-
-    // Another viewing screen, and a new visit, keep Black at the bottom (settings are saved 400 ms after a change).
-    await page.waitForTimeout(1000);
-    await page.goto("/editor");
-    await expect.poll(() => topLeft(page, "tempo-editor")).toBe("h1");
-    await page.goto(`/analyze?game=${encodeURIComponent(gameId)}&ply=4`);
-    await expect.poll(() => topLeft(page, "tempo-board")).toBe("h1");
-
-    // Pressing F flips back.
+    await expect.poll(() => topLeft(page, "tempo-board")).toBe("a8");
     await page.keyboard.press("f");
+    await expect.poll(() => topLeft(page, "tempo-board")).toBe("h1");
+    await page.keyboard.press("f");
+    await page.goto("/editor");
+    await expect.poll(() => topLeft(page, "tempo-editor")).toBe("a8");
+    await page.goto(game);
+    await expect.poll(() => topLeft(page, "tempo-board")).toBe("h1");
+
+    // Searching for games starts with the linked name, and a search does not change it.
+    await page.goto("/review");
+    await expect(page.getByLabel(/Chess.com username/)).toHaveValue("bobby");
+
+    // Unlinked: White at the bottom again.
+    await page.goto("/account");
+    await page.getByRole("button", { name: "Unlink" }).click();
+    await expect(page.getByRole("button", { name: "Link Chess.com" })).toBeVisible();
+    await page.waitForTimeout(1000);
+    await page.goto(game);
     await expect.poll(() => topLeft(page, "tempo-board")).toBe("a8");
     await page.context().close();
   });

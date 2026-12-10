@@ -14,7 +14,7 @@ import { playSound } from "@/lib/sound";
 import { SITE } from "@/lib/site";
 
 const ORIENTATION_CHOICES: [Settings["boardOrientation"], string][] = [
-  ["auto", "Auto: your side"],
+  ["auto", "Auto"],
   ["white", "White"],
   ["black", "Black"],
 ];
@@ -138,7 +138,7 @@ export function SettingsView() {
                   ))}
                 </div>
                 <p className="mt-1.5 text-xs text-ink-3">
-                  For reviews, saved games, the analysis board and your Mistake Library. Flipping the board there changes this too. Puzzles, lessons and games you play keep your side at the bottom.
+                  For reviews, saved games and the analysis board. Auto puts your side at the bottom in your own games (link your Chess.com username on your Account page) and White in anyone else&apos;s. Flipping a board turns only that board. Puzzles, lessons, games you play and your Mistake Library keep the side to move at the bottom.
                 </p>
               </fieldset>
             </Group>
@@ -283,11 +283,13 @@ export function SettingsView() {
         {tab === "data" ? (
           <>
             <Group title="Accounts">
-              <Field label="Your Chess.com username" hint="Used to import your games and mark which side you played.">
-                {(p) => (
-                  <input {...p} className={inputClass} value={settings.chessComUsername} maxLength={25} onChange={(e) => update({ chessComUsername: e.target.value.trim() })} autoComplete="username" />
-                )}
-              </Field>
+              <p className="text-sm text-ink-2">
+                Your Chess.com account:{" "}
+                {settings.chessComLinked ? <strong className="text-ink">{settings.chessComLinked}</strong> : "not linked"}.{" "}
+                <Link href="/account" onClick={closeSettings} className="text-accent underline-offset-2 hover:underline">
+                  {settings.chessComLinked ? "Change it on your Account page" : "Link it on your Account page"}
+                </Link>
+              </p>
               <div className="pt-2">
                 <Button onClick={reset}>Reset settings</Button>
               </div>

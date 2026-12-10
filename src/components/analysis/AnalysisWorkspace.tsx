@@ -45,6 +45,7 @@ import { parsePgnDatabase } from "@/lib/chess/pgn";
 import { formatScore, winPercentFor } from "@/lib/engine/score";
 import { REVIEW_PRESETS } from "@/lib/review/review";
 import { type ReviewSettings, isError } from "@/lib/review/types";
+import { gameOrientation } from "@/lib/orientation";
 import { StorageError, getGame, listMistakes, saveGame } from "@/lib/storage/db";
 import type { Mistake } from "@/lib/mistakes";
 import { mistakeDraft } from "@/lib/mistakes";
@@ -146,9 +147,9 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
   const { settings } = useSettings();
   const [game, setGame] = useState(initialGame);
   const [nav, dispatch] = useReducer(navReducer, initNav(initialGame, initialPly));
-  // The player's side at the bottom when we know it, unless they have pinned a side (see useBoardOrientation).
-  const me = settings.chessComUsername.toLowerCase();
-  const { orientation, flip } = useBoardOrientation(me && initialGame.metadata.black.toLowerCase() === me ? "black" : "white");
+  // The player's side at the bottom in their own games (found through their linked Chess.com username), White in
+  // anyone else's, unless they have pinned a side (see lib/orientation).
+  const { orientation, flip } = useBoardOrientation(gameOrientation(settings.chessComLinked, initialGame.metadata));
   const flipRef = useRef(flip);
   useEffect(() => {
     flipRef.current = flip;

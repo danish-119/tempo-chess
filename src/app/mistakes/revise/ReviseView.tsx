@@ -79,7 +79,7 @@ type Reveal = "classification" | "played" | "alternatives";
  */
 function Revise({ mistake, hasGame, next, position, filter }: { mistake: Mistake; hasGame: boolean; next: Mistake | null; position: { at: number; of: number } | null; filter: MistakeFilter }) {
   const router = useRouter();
-  const { orientation, flip } = useBoardOrientation(orientationFor(mistake.side));
+  const { orientation, flip } = useBoardOrientation(orientationFor(mistake.side), { followPreference: false });
   const [revealed, setRevealed] = useState<Set<Reveal>>(new Set());
   const [tried, setTried] = useState<{ uci: string; san: string; fen: string } | null>(null);
   const [revisions, setRevisions] = useState(mistake.revisions);

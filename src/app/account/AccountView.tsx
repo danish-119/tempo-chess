@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Check, Copy, LogOut, Pencil } from "lucide-react";
 import { Avatar } from "@/components/account/Avatar";
 import { AvatarPicker, useNewPicture } from "@/components/account/AvatarPicker";
+import { ChessComLink } from "@/components/account/ChessComLink";
 import { GoogleButton } from "@/components/account/GoogleButton";
 import { GuestSetup } from "@/components/account/GuestSetup";
 import { refreshPlayer, useAccount } from "@/components/providers/AccountProvider";
@@ -240,6 +241,7 @@ function GuestProfile({ player, next }: { player: Player; next: string | null })
           <GoogleButton callback={appUrl(back)} />
         </div>
       </section>
+      <ChessComLink />
       <TempoId tag={player.tag} />
     </div>
   );
@@ -277,6 +279,7 @@ function Profile({ player }: { player: Player }) {
         </div>
         {editing ? <ProfileEditor player={player} onDone={() => setEditing(false)} /> : null}
       </section>
+      <ChessComLink />
       <TempoId tag={player.tag} />
       <DeleteAccount />
     </div>

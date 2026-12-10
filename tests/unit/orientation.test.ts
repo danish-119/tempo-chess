@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { oppositeOrientation, orientationFor, resolveOrientation } from "@/lib/orientation";
+import { gameOrientation, oppositeOrientation, orientationFor, resolveOrientation } from "@/lib/orientation";
 import { SettingsSchema } from "@/lib/settings";
 
 describe("board orientation", () => {
@@ -22,9 +22,18 @@ describe("board orientation", () => {
     expect(orientationFor("b")).toBe("black");
   });
 
-  it("defaults to auto, including for settings saved before the preference existed", () => {
+  it("puts the linked player's side at the bottom of their games, and White in anyone else's", () => {
+    expect(gameOrientation("danish-119", { white: "Anna", black: "Danish-119" })).toBe("black");
+    expect(gameOrientation("Danish-119", { white: "danish-119", black: "Anna" })).toBe("white");
+    expect(gameOrientation("danish-119", { white: "Anna", black: "Bo" })).toBe("white");
+    expect(gameOrientation("", { white: "Anna", black: "" })).toBe("white");
+  });
+
+  it("defaults to auto and no linked account, including for settings saved before these existed", () => {
     expect(SettingsSchema.parse({}).boardOrientation).toBe("auto");
-    expect(SettingsSchema.parse({ theme: "dark", showArrows: false }).boardOrientation).toBe("auto");
+    expect(SettingsSchema.parse({}).chessComLinked).toBe("");
+    // An older saved username was only the last search; it does not become the linked account.
+    expect(SettingsSchema.parse({ theme: "dark", chessComUsername: "someone" }).chessComLinked).toBe("");
     expect(SettingsSchema.safeParse({ boardOrientation: "sideways" }).success).toBe(false);
   });
 });

@@ -56,7 +56,7 @@ function EditorForm({ target, existing, onSaved, onCancel }: { target: MistakeTa
   const played = useMemo(() => moveRef(fen, target.played), [fen, target.played]);
   const side = useMemo(() => (new Chess(fen).turn() === "b" ? "b" : "w"), [fen]);
   const moveNumber = Number(fen.split(" ")[5]) || 1;
-  const { orientation, flip } = useBoardOrientation(orientationFor(side));
+  const { orientation, flip } = useBoardOrientation(orientationFor(side), { followPreference: false });
 
   const [alternatives, setAlternatives] = useState<MoveRef[]>(existing?.alternatives ?? []);
   const [classification, setClassification] = useState<Classification | null>(existing?.classification ?? null);

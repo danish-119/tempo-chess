@@ -30,8 +30,12 @@ export const SettingsSchema = z.object({
   announceMoves: z.boolean().default(true),
   /** The coach reads its feedback and hints aloud (browser speech synthesis). */
   coachVoice: z.boolean().default(true),
-  chessComUsername: z.string().max(25).default(""),
-  /** Which side is at the bottom of viewing boards: each screen's own choice, or White or Black always (see lib/orientation). */
+  /**
+   * The player's own Chess.com username, set only on the Account page (searching for games never changes it): their
+   * side is at the bottom of their games, and the Chess.com search starts with it.
+   */
+  chessComLinked: z.string().max(25).default(""),
+  /** Which side is at the bottom of viewing boards: your side in your own games (White otherwise), or White or Black always (see lib/orientation). */
   boardOrientation: z.enum(["auto", "white", "black"]).default("auto"),
 });
 

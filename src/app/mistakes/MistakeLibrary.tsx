@@ -8,7 +8,6 @@ import { MoveClassBadge } from "@/components/analysis/MoveClassBadge";
 import { MiniBoard } from "@/components/learn/MiniBoard";
 import { MistakeEditor } from "@/components/mistakes/MistakeEditor";
 import { useAccount } from "@/components/providers/AccountProvider";
-import { useSettings } from "@/components/providers/SettingsProvider";
 import { Dialog } from "@/components/ui/Dialog";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Alert, Button, ButtonLink, EmptyState, IconButton, cx, inputClass } from "@/components/ui/primitives";
@@ -29,7 +28,6 @@ import {
   reviseHref,
 } from "@/lib/mistakes";
 import { setQuery } from "@/lib/url";
-import { orientationFor, resolveOrientation } from "@/lib/orientation";
 import { StorageError, deleteMistake, listGames, listMistakes } from "@/lib/storage/db";
 
 type Load = { status: "loading" } | { status: "ready"; mistakes: Mistake[]; gameIds: Set<string> } | { status: "error"; message: string };
@@ -40,12 +38,11 @@ const gameDate = (d?: string) => (d && !d.includes("?") ? d.replace(/\./g, "-") 
 
 /**
  * The player's Mistake Library: positions they saved from their games, newest first, to open and revise. The list
- * shows the position, the record id, the game, when it was saved, the move number and the player's own label; never
+ * shows the position (from the side to move, the side that has to find the move), the record id, the game, when it was saved, the move number and the player's own label; never
  * the moves themselves, which are kept for revision.
  */
 export function MistakeLibrary() {
   const account = useAccount();
-  const { settings } = useSettings();
   const [load, setLoad] = useState<Load>({ status: "loading" });
   // The search, filter and sort live in the address, so Back returns to them and revision follows the same order.
   const params = useSearchParams();
@@ -199,11 +196,10 @@ export function MistakeLibrary() {
           {shown.map((m) => {
             const last = lastRevision(m);
             const date = gameDate(m.game.date);
-            const flip = resolveOrientation(settings.boardOrientation, orientationFor(m.side)) === "black";
             return (
               <li key={m.id} className="flex items-center gap-3 px-3 py-3 sm:gap-4 sm:px-4">
                 <Link href={reviseHref(m.id, filter)} className="block size-20 shrink-0 sm:size-24" aria-label={`Revise #${m.id}`}>
-                  <MiniBoard fen={m.fen} flip={flip} className="!max-h-none size-full" />
+                  <MiniBoard fen={m.fen} flip={m.side === "b"} className="!max-h-none size-full" />
                 </Link>
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
