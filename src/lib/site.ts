@@ -21,7 +21,7 @@ export const SITE = {
 /** Primary navigation. `match` lists the routes that highlight each item. */
 export const NAV = [
   { href: "/play", label: "Play", match: ["/play", "/editor"] },
-  { href: "/review", label: "Review", match: ["/review", "/analyze"] },
+  { href: "/review", label: "Review", match: ["/review", "/analyze", "/mistakes"] },
   { href: "/practice", label: "Practice", match: ["/practice"] },
   { href: "/learn", label: "Learn", match: ["/learn"] },
   { href: "/progress", label: "Progress", match: ["/progress"] },
