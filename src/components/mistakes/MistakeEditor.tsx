@@ -421,7 +421,7 @@ function LineRow({
             <button
               type="button"
               onClick={() => onPick(i + 1 - offset)}
-              className={cx("rounded px-0.5 hover:bg-surface-2", cursor === i + 1 && "bg-accent text-accent-ink hover:bg-accent", offset === 1 && i === 0 && "text-ink-3")}
+              className={cx("rounded px-0.5", cursor === i + 1 ? "bg-accent text-accent-ink" : "hover:bg-surface-2", offset === 1 && i === 0 && "text-ink-3")}
               aria-label={`${label}: show the board after ${m.san}`}
             >
               {m.san}

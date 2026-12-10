@@ -356,7 +356,7 @@ function LineMoves({ label, fen, line, at, onPick }: { label: string; fen: strin
           <button
             type="button"
             onClick={() => onPick(i + 1)}
-            className={cx("rounded px-0.5 font-semibold hover:bg-surface-2", at === i + 1 && "bg-accent text-accent-ink hover:bg-accent")}
+            className={cx("rounded px-0.5 font-semibold", at === i + 1 ? "bg-accent text-accent-ink" : "hover:bg-surface-2")}
             aria-label={`${label}: show the board after ${m.san}`}
           >
             {m.san}
