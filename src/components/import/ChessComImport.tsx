@@ -38,7 +38,7 @@ const OUTCOME_STYLE: Record<string, string> = {
 
 export function ChessComImport({ initialUser, initialMonth }: { initialUser?: string | null; initialMonth?: string | null }) {
   const router = useRouter();
-  const { settings, ready, update } = useSettings();
+  const { settings, ready } = useSettings();
   const [username, setUsername] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
   const [profile, setProfile] = useState<ChessComProfile | null>(null);
@@ -106,7 +106,6 @@ export function ChessComImport({ initialUser, initialMonth }: { initialUser?: st
       const archives = await fetchArchives(name);
       setProfile(p);
       setMonths(archives);
-      update({ chessComUsername: p.username });
       if (archives.length > 0) {
         setLoading(null);
         // Restore the month from the address if there is one; otherwise the
@@ -138,8 +137,8 @@ export function ChessComImport({ initialUser, initialMonth }: { initialUser?: st
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setUsername(initialUser);
       void runSearch(initialUser, initialMonth ?? null);
-    } else if (settings.chessComUsername) {
-      setUsername(settings.chessComUsername);
+    } else if (settings.chessComLinked) {
+      setUsername(settings.chessComLinked);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);

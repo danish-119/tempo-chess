@@ -18,6 +18,7 @@ import { START_FEN } from "@/lib/chess/types";
 import type { Score } from "@/lib/engine/score";
 import { PLAY_LEVELS, type PlayLevel, chooseBotMove } from "@/lib/play";
 import { StorageError, saveGame } from "@/lib/storage/db";
+import { useBoardOrientation } from "@/hooks/useBoardOrientation";
 
 type Side = "w" | "b";
 type Phase = "setup" | "match";
@@ -118,7 +119,8 @@ export function EngineMatch({ onActiveChange }: { onActiveChange?: (active: bool
   const [nextIn, setNextIn] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
   const [score, setScore] = useState<Score | null>(null);
-  const [flipped, setFlipped] = useState(false);
+  const { orientation, flip } = useBoardOrientation("white");
+  const flipped = orientation === "black";
   const [error, setError] = useState<string | null>(null);
   const [nudge, setNudge] = useState(0);
   const skipWait = useRef(false);
@@ -382,7 +384,7 @@ export function EngineMatch({ onActiveChange }: { onActiveChange?: (active: bool
               <SkipForward className="mr-1.5 size-4" aria-hidden /> Next move now
             </Button>
           ) : null}
-          <Button onClick={() => setFlipped((f) => !f)} aria-pressed={flipped}>
+          <Button onClick={flip} aria-pressed={flipped}>
             <FlipVertical2 className="mr-1.5 size-4" aria-hidden /> Flip
           </Button>
         </div>

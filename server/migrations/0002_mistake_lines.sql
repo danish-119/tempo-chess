@@ -1,0 +1,1 @@
+ALTER TABLE `mistake` ADD `punishment` text DEFAULT '[]' NOT NULL;

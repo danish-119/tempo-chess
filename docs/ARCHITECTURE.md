@@ -22,10 +22,11 @@ Browser
 Tempo API (Cloudflare Workers, Hono)
  ├─ /api/auth/*        Better Auth: Google sign-in, guest sessions, sessions, account deletion
  ├─ /api/v1/...        the player's saved data
+ ├─ /api/v1/mistakes   the player's Mistake Library and their recall attempts
  ├─ /api/v1/online/... create / join / cancel games
  ├─ /api/online/:code  game info and the game socket (spectators need no account)
  ├─ Durable Objects: GameRoom (one per game)
- └─ D1 (SQLite): users, sessions, saved data, games, reviews, online games
+ └─ D1 (SQLite): users, sessions, saved data, games, reviews, mistakes, online games
 ```
 
 Both run close to the player and cost nothing while idle.
@@ -106,7 +107,7 @@ Miss, Book, Forced. Details: `/about#method` and `src/lib/review/classify.ts`.
 | `server/src/index.ts` | Hono app: request ids, security headers, CORS allowlist, body limits, one error shape |
 | `server/src/auth.ts` | Better Auth: Google, guest sessions (anonymous plugin), Tempo IDs, rate limits, cookies |
 | `server/src/players.ts` | Tempo IDs and display-name rules |
-| `server/src/routes/` | `me` (the signed-in player), `data` (saved records, games, reviews), `avatar` (Google photos and guests' DiceBear pictures, served from our domain) |
+| `server/src/routes/` | `me` (the signed-in player), `data` (saved records, games, reviews), `mistakes` (the Mistake Library; the move rules are in `server/src/mistakes.ts`), `avatar` (Google photos and guests' DiceBear pictures, served from our domain) |
 | `server/src/game/` | The online-game referee (`rules.ts`, pure and tested) and its Durable Objects |
 | `server/src/db/schema.ts` | D1 schema (Drizzle); migrations in `server/migrations` |
 
@@ -128,6 +129,14 @@ Miss, Book, Forced. Details: `/about#method` and `src/lib/review/classify.ts`.
 - Rate limits on Google sign-in and guest sign-in are counted per IP (`cf-connecting-ip`) in D1.
 - Saved records are JSON documents with a version number; a save based on an old version is refused with `409` and
   the current copy. Games and reviews are rows keyed by player and game id, with size and count limits.
+- **Mistake Library.** A `mistake` row is a position the player saved from one of their games: the FEN before the
+  move, the move played, how the opponent punishes it (a line after that move) and the better lines they recorded
+  (each from the position; UCI, with SAN worked out by the server, which checks every move is legal where it is
+  played), their own classification (Inaccuracy, Mistake, Miss or Blunder: never the engine's) and the game's players
+  and date. Records saved before lines existed hold single better moves, read as one-move lines. Rows are keyed by player and an id the app chooses, so saves can be retried; one per
+  position of a game. A new one must come from a game the player has saved, but it stores its own position, so it
+  outlives the game. `mistake_revision` rows record each recall attempt and are deleted or moved with their mistake
+  (a composite foreign key with cascades). Every query is limited to the signed-in player's rows.
 
 ### Online games
 

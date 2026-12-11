@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { foreignKey, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /*
  * The database (Cloudflare D1, which is SQLite).
@@ -154,5 +154,64 @@ export const onlineGame = sqliteTable(
     index("online_game_creator_idx").on(t.creatorId, t.status),
     index("online_game_white_idx").on(t.whiteId),
     index("online_game_black_idx").on(t.blackId),
+  ],
+);
+
+/**
+ * A position the player saved from one of their games to revisit later (the Mistake Library). Everything in it is
+ * the player's own choice: the classification, how the opponent punishes the move and the better lines are played
+ * by them, never taken from the engine. The position is stored in full (FEN), so the record stands on its own even if the game is deleted;
+ * `gameInfo` keeps the players and date for that case. One record per position of a game.
+ */
+export const mistake = sqliteTable(
+  "mistake",
+  {
+    id: text("id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** The saved game it came from (the `game` row's id). */
+    gameId: text("game_id").notNull(),
+    /** The ply of the move played (1 = White's first move); the position is the one before it. */
+    ply: integer("ply").notNull(),
+    fen: text("fen").notNull(),
+    side: text("side", { enum: ["w", "b"] }).notNull(),
+    moveNumber: integer("move_number").notNull(),
+    playedUci: text("played_uci").notNull(),
+    playedSan: text("played_san").notNull(),
+    /** JSON: [[{ uci, san }]], the better lines the player recorded, each from the position (see readLines). */
+    alternatives: text("alternatives").notNull(),
+    /** JSON: [{ uci, san }], how the opponent punishes the move played: the moves after it (may be empty). */
+    punishment: text("punishment").notNull().default("[]"),
+    classification: text("classification", { enum: ["inaccuracy", "mistake", "miss", "blunder"] }).notNull(),
+    /** JSON: { white, black, date?, result? } from the game, for showing the record without the game. */
+    gameInfo: text("game_info").notNull(),
+    createdAt: timestamp("created_at").notNull(),
+    updatedAt: timestamp("updated_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.id] }),
+    uniqueIndex("mistake_user_game_ply_idx").on(t.userId, t.gameId, t.ply),
+    index("mistake_user_created_idx").on(t.userId, t.createdAt),
+  ],
+);
+
+/** One attempt at recalling a saved mistake: how well the player remembered it, and when. */
+export const mistakeRevision = sqliteTable(
+  "mistake_revision",
+  {
+    id: text("id").notNull(),
+    userId: text("user_id").notNull(),
+    mistakeId: text("mistake_id").notNull(),
+    result: text("result", { enum: ["remembered", "partial", "forgot"] }).notNull(),
+    at: timestamp("at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.id] }),
+    index("mistake_revision_mistake_idx").on(t.userId, t.mistakeId),
+    // Deleting a mistake deletes its history; moving it to another account (a guest signing in) moves the history too.
+    foreignKey({ columns: [t.userId, t.mistakeId], foreignColumns: [mistake.userId, mistake.id] })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
   ],
 );

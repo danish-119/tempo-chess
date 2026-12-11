@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { Chess, validateFen } from "chess.js";
 import {
   ArrowLeft,
+  BookmarkCheck,
+  BookmarkPlus,
   ChevronFirst,
   ChevronLast,
   ChevronLeft,
@@ -18,6 +20,7 @@ import { useSettings } from "@/components/providers/SettingsProvider";
 import { Alert, Button, ButtonLink, IconButton, SectionTitle, Tabs, inputClass } from "@/components/ui/primitives";
 import { BoardPageSkeleton, PanelSkeleton } from "@/components/ui/Skeleton";
 import { copyText, useAnnouncer } from "@/hooks/useAnnouncer";
+import { useBoardOrientation } from "@/hooks/useBoardOrientation";
 import { useEngine } from "@/hooks/useEngine";
 import { useLiveAnalysis } from "@/hooks/useLiveAnalysis";
 import { useReview } from "@/hooks/useReview";
@@ -42,7 +45,11 @@ import { parsePgnDatabase } from "@/lib/chess/pgn";
 import { formatScore, winPercentFor } from "@/lib/engine/score";
 import { REVIEW_PRESETS } from "@/lib/review/review";
 import { type ReviewSettings, isError } from "@/lib/review/types";
-import { StorageError, getGame, saveGame } from "@/lib/storage/db";
+import { gameOrientation } from "@/lib/orientation";
+import { StorageError, getGame, listMistakes, saveGame } from "@/lib/storage/db";
+import type { Mistake } from "@/lib/mistakes";
+import { mistakeDraft } from "@/lib/mistakes";
+import { MistakeEditor } from "@/components/mistakes/MistakeEditor";
 import { EngineLines } from "./EngineLines";
 import { TablebasePanel } from "./TablebasePanel";
 import { EvalBar } from "./EvalBar";
@@ -140,10 +147,13 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
   const { settings } = useSettings();
   const [game, setGame] = useState(initialGame);
   const [nav, dispatch] = useReducer(navReducer, initNav(initialGame, initialPly));
-  const [orientation, setOrientation] = useState<"white" | "black">(() => {
-    const me = settings.chessComUsername.toLowerCase();
-    return me && initialGame.metadata.black.toLowerCase() === me ? "black" : "white";
-  });
+  // The player's side at the bottom in their own games (found through their linked Chess.com username), White in
+  // anyone else's, unless they have pinned a side (see lib/orientation).
+  const { orientation, flip } = useBoardOrientation(gameOrientation(settings.chessComLinked, initialGame.metadata));
+  const flipRef = useRef(flip);
+  useEffect(() => {
+    flipRef.current = flip;
+  }, [flip]);
   const [liveEnabled, setLiveEnabled] = useState(settings.autoAnalyze);
   const [preset, setPreset] = useState<ReviewSettings["preset"]>(settings.reviewPreset);
   const [tab, setTabState] = useState<SideTab>(
@@ -167,6 +177,21 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
   const [sanInput, setSanInput] = useState("");
   const [sanError, setSanError] = useState<string | null>(null);
   const { message, announce } = useAnnouncer();
+  // The player's saved mistakes from this game, by ply (the Mistake Library), and the save dialog.
+  const [mistakes, setMistakes] = useState<Map<number, Mistake>>(new Map());
+  const [mistakeOpen, setMistakeOpen] = useState(false);
+  const closeMistake = useCallback(() => setMistakeOpen(false), []);
+  useEffect(() => {
+    if (initialGame.source === "local") return;
+    let alive = true;
+    listMistakes().then(
+      (list) => alive && setMistakes(new Map(list.filter((m) => m.gameId === initialGame.id).map((m) => [m.ply, m]))),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [initialGame.id, initialGame.source]);
 
   const engine = useEngine();
   const sound = useSound();
@@ -186,7 +211,8 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
   // engine output; live search runs only for variations or "Analyze deeper".
   const [deeper, setDeeper] = useState(false);
   const storedPosition = review && !nav.variation ? review.positions[nav.ply] : null;
-  const liveActive = !reviewing && !retry && (review ? !storedPosition || deeper : liveEnabled);
+  // Paused while the mistake editor is open: it may use the engine to check a line.
+  const liveActive = !reviewing && !retry && !mistakeOpen && (review ? !storedPosition || deeper : liveEnabled);
   const live = useLiveAnalysis(engineInstance, retry ? "" : fen, liveActive, {
     depth: settings.liveDepth,
     multiPv: settings.liveMultiPv,
@@ -264,6 +290,8 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      // Keys pressed in a dialog (such as Save as mistake) belong to it, not to the game behind it.
+      if (target?.closest?.('[role="dialog"]')) return;
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === " ") {
         e.preventDefault();
@@ -277,7 +305,7 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
         End: () => dispatch({ type: "last" }),
         ArrowUp: () => dispatch({ type: "first" }),
         ArrowDown: () => dispatch({ type: "last" }),
-        f: () => setOrientation((o) => (o === "white" ? "black" : "white")),
+        f: () => flipRef.current(),
         Escape: () => {
           setRetry(null);
           dispatch({ type: "exit-variation" });
@@ -466,6 +494,10 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
       : null;
   const liveScore = live.snapshot?.lines[0]?.score ?? null;
 
+  // Save as mistake: the move just played on the main line (the position before it is what gets saved).
+  const mistakeTarget = persistable && !nav.variation && !retry && nav.ply > 0 ? mistakeDraft(game, nav.ply) : null;
+  const savedMistake = mistakeTarget ? (mistakes.get(nav.ply) ?? null) : null;
+
   const goto = (p: number) => {
     setRetry(null);
     dispatch({ type: "goto", ply: p });
@@ -547,9 +579,22 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
                 <option value={3000}>3s</option>
                 {hasRealTime ? <option value={REAL_TIME}>Real time</option> : null}
               </select>
-              <IconButton label="Flip board (F)" onClick={() => setOrientation((o) => (o === "white" ? "black" : "white"))}>
+              <IconButton label="Flip board (F)" onClick={flip}>
                 <FlipVertical2 className="size-5" aria-hidden />
               </IconButton>
+              {persistable ? (
+                <IconButton
+                  label={savedMistake ? "Edit saved mistake" : "Save as mistake"}
+                  onClick={() => {
+                    setAutoplay(false);
+                    setMistakeOpen(true);
+                  }}
+                  disabled={!mistakeTarget}
+                  className={savedMistake ? "text-accent" : undefined}
+                >
+                  {savedMistake ? <BookmarkCheck className="size-5" aria-hidden /> : <BookmarkPlus className="size-5" aria-hidden />}
+                </IconButton>
+              ) : null}
             </div>
             <p className="text-xs text-ink-3 tabular" aria-live="polite">
               {nav.variation ? "Variation · " : ""}
@@ -557,6 +602,20 @@ function Workspace({ initialGame, initialPly, initialPanel }: { initialGame: Imp
               {term === "checkmate" ? " · checkmate" : term === "stalemate" ? " · stalemate" : ""}
             </p>
           </div>
+          {mistakeTarget ? (
+            <MistakeEditor
+              open={mistakeOpen}
+              onClose={closeMistake}
+              target={mistakeTarget}
+              existing={savedMistake}
+              engineBusy={reviewing}
+              onSaved={(m) => {
+                setMistakes((prev) => new Map(prev).set(m.ply, m));
+                setMistakeOpen(false);
+                announce(savedMistake ? "Saved mistake updated." : "Saved to your Mistake Library.");
+              }}
+            />
+          ) : null}
           <p className="sr-only" role="status" aria-live="polite">{message ?? ""}</p>
           {message ? <p className="no-print text-center text-xs text-ink-2" aria-hidden>{message}</p> : null}
         </div>

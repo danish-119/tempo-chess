@@ -10,6 +10,7 @@ import { appOrigins } from "./origins";
 import { avatar } from "./routes/avatar";
 import { data } from "./routes/data";
 import { me } from "./routes/me";
+import { mistakes } from "./routes/mistakes";
 import { online, publicOnline } from "./routes/online";
 import type { AppEnv, SessionUser } from "./types";
 
@@ -20,6 +21,7 @@ import type { AppEnv, SessionUser } from "./types";
  *   /api/v1/me    the signed-in player
  *   /api/avatar/:id  a player's picture (public)
  *   /api/v1/...   the player's saved data
+ *   /api/v1/mistakes  the player's Mistake Library
  *   /api/v1/online/...  create, join or cancel a game; /api/online/:code[/ws] to look at or watch one
  *   /health       for uptime checks
  *
@@ -82,6 +84,7 @@ app.use("/api/v1/*", async (c, next) => {
 });
 app.route("/api/v1/me", me);
 app.route("/api/v1/online", online);
+app.route("/api/v1/mistakes", mistakes);
 app.route("/api/v1", data);
 
 app.notFound((c) => c.json({ error: { code: "not_found", message: "Not found." }, requestId: c.var.requestId }, 404));

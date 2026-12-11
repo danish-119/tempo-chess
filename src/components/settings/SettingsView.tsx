@@ -5,12 +5,19 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAccount } from "@/components/providers/AccountProvider";
 import { useSettings } from "@/components/providers/SettingsProvider";
+import type { Settings } from "@/lib/settings";
 import { Button, Field, Toggle, cx, inputClass } from "@/components/ui/primitives";
 import { detectSupport, recommendedThreads, resetEngine } from "@/lib/engine/client";
 import { REVIEW_PRESETS } from "@/lib/review/review";
 import { BOARD_THEMES, PIECE_SETS, boardTheme, pieceUrl } from "@/lib/appearance";
 import { playSound } from "@/lib/sound";
 import { SITE } from "@/lib/site";
+
+const ORIENTATION_CHOICES: [Settings["boardOrientation"], string][] = [
+  ["auto", "Auto"],
+  ["white", "White"],
+  ["black", "Black"],
+];
 
 type TabId = "appearance" | "sound" | "engine" | "data";
 const TABS: { id: TabId; label: string; Icon: typeof Palette }[] = [
@@ -117,6 +124,22 @@ export function SettingsView() {
                     </label>
                   ))}
                 </div>
+              </fieldset>
+              <fieldset className="mt-4">
+                <legend className="mb-1.5 text-sm font-medium">At the bottom of the board</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {ORIENTATION_CHOICES.map(([id, label]) => (
+                    <label key={id} className="cursor-pointer">
+                      <input type="radio" name="boardOrientation" className="peer sr-only" checked={settings.boardOrientation === id} onChange={() => update({ boardOrientation: id })} />
+                      <span className="inline-flex h-8 items-center rounded-full border border-border px-3 text-xs font-medium text-ink-2 peer-checked:border-accent peer-checked:bg-accent-soft peer-checked:text-ink peer-focus-visible:ring-2 peer-focus-visible:ring-accent">
+                        {label}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-xs text-ink-3">
+                  For reviews, saved games and the analysis board. Auto puts your side at the bottom in your own games (link your Chess.com username on your Account page) and White in anyone else&apos;s. Flipping a board turns only that board. Puzzles, lessons, games you play and your Mistake Library keep the side to move at the bottom.
+                </p>
               </fieldset>
             </Group>
 
@@ -260,11 +283,13 @@ export function SettingsView() {
         {tab === "data" ? (
           <>
             <Group title="Accounts">
-              <Field label="Your Chess.com username" hint="Used to import your games and mark which side you played.">
-                {(p) => (
-                  <input {...p} className={inputClass} value={settings.chessComUsername} maxLength={25} onChange={(e) => update({ chessComUsername: e.target.value.trim() })} autoComplete="username" />
-                )}
-              </Field>
+              <p className="text-sm text-ink-2">
+                Your Chess.com account:{" "}
+                {settings.chessComLinked ? <strong className="text-ink">{settings.chessComLinked}</strong> : "not linked"}.{" "}
+                <Link href="/account" onClick={closeSettings} className="text-accent underline-offset-2 hover:underline">
+                  {settings.chessComLinked ? "Change it on your Account page" : "Link it on your Account page"}
+                </Link>
+              </p>
               <div className="pt-2">
                 <Button onClick={reset}>Reset settings</Button>
               </div>

@@ -155,6 +155,9 @@ export async function adoptGuest(db: D1Database, guestId: string, userId: string
     move("doc"),
     move("game"),
     move("review"),
+    // A mistake's revisions follow it (their foreign key cascades on update). Where the account already has the same
+    // position of the same game, the account's record is kept and the guest's goes with the guest.
+    move("mistake"),
     move("online_game", "creator_id"),
     move("online_game", "white_id"),
     move("online_game", "black_id"),

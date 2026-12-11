@@ -30,8 +30,8 @@ export function ImportTabs() {
         tabs={[
           { id: "chesscom", label: "Chess.com" },
           { id: "lichess", label: "Lichess" },
-          { id: "upload", label: "Upload PGN" },
-          { id: "paste", label: "Paste PGN / link" },
+          { id: "upload", label: "Upload PGN", short: "Upload" },
+          { id: "paste", label: "Paste PGN / link", short: "Paste" },
         ]}
       />
       <Card className="p-4 sm:p-5" role="tabpanel" aria-label={tab}>

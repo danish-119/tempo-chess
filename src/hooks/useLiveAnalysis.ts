@@ -31,6 +31,10 @@ export interface LiveAnalysisOptions {
  * Continuous analysis of the current position. Obsolete searches are stopped
  * when the position changes (debounced for rapid navigation), and results are
  * only accepted if they belong to the current position.
+ *
+ * The engine is shared (a game review uses it too), so this only ever stops a
+ * search it started itself: pausing, or moving through the game while a review
+ * runs, must not cut the review's searches short.
  */
 export function useLiveAnalysis(engine: StockfishEngine | null, fen: string, enabled: boolean, opts: LiveAnalysisOptions) {
   const [snapshot, setSnapshot] = useState<AnalysisSnapshot | null>(null);
@@ -38,6 +42,8 @@ export function useLiveAnalysis(engine: StockfishEngine | null, fen: string, ena
   const [hidden, setHidden] = useState(false);
   const frame = useRef<number | null>(null);
   const lastShown = useRef(0);
+  /** True while a search started here is running. */
+  const searching = useRef(false);
   const { depth, multiPv, pauseWhenHidden, debounceMs = 180 } = opts;
 
   useEffect(() => {
@@ -51,7 +57,8 @@ export function useLiveAnalysis(engine: StockfishEngine | null, fen: string, ena
   useEffect(() => {
     if (!engine) return;
     if (!active) {
-      if (engine.isSearching) engine.stop();
+      if (searching.current && engine.isSearching) engine.stop();
+      searching.current = false;
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setRunning(false);
       return;
@@ -61,6 +68,7 @@ export function useLiveAnalysis(engine: StockfishEngine | null, fen: string, ena
     const timer = setTimeout(() => {
       lastShown.current = 0;
       setRunning(true);
+      searching.current = true;
       engine
         .analyze({ fen, depth, multiPv }, (snap) => {
           if (cancelled) return;
@@ -74,11 +82,14 @@ export function useLiveAnalysis(engine: StockfishEngine | null, fen: string, ena
         })
         .then((snap) => {
           if (cancelled) return;
+          searching.current = false;
           setSnapshot(snap);
           setRunning(false);
         })
         .catch(() => {
-          if (!cancelled) setRunning(false);
+          if (cancelled) return;
+          searching.current = false;
+          setRunning(false);
         });
     }, debounceMs);
     return () => {
@@ -88,8 +99,14 @@ export function useLiveAnalysis(engine: StockfishEngine | null, fen: string, ena
     };
   }, [engine, fen, active, depth, multiPv, debounceMs]);
 
-  // Stop searching when the component using the analysis unmounts.
-  useEffect(() => () => engine?.stop(), [engine]);
+  // Stop its own search when the component using the analysis unmounts.
+  useEffect(
+    () => () => {
+      if (searching.current) engine?.stop();
+      searching.current = false;
+    },
+    [engine],
+  );
 
   const current = snapshot && snapshot.fen === fen ? snapshot : null;
   return { snapshot: current, running: running && active, paused: enabled && pauseWhenHidden && hidden };

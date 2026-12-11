@@ -13,7 +13,7 @@ export default function PrivacyPage() {
         <p className="eyebrow">Legal</p>
         <h1 className="display text-5xl text-ink sm:text-6xl">Privacy policy</h1>
         <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-ink-2">
-          Short version: Tempo keeps your games, reviews, progress and settings on its server. Signed in with Google, they are yours for good and follow
+          Short version: Tempo keeps your games, reviews, saved mistakes, progress and settings on its server. Signed in with Google, they are yours for good and follow
           you to every device; without signing in, they are kept as a guest on that browser while you keep coming back. We use one sign-in cookie, no
           analytics and no advertising, and we never sell your data.
         </p>
@@ -26,8 +26,10 @@ export default function PrivacyPage() {
         <li>Your Tempo ID (a short code we assign, such as #4K7F2QD) and your display name, which you can change.</li>
         <li>Your sessions: when you signed in, and the IP address and browser of each session, so we can keep your account secure.</li>
         <li>
-          What you save while signed in: imported games and their reviews, your progress (streak, puzzle-rating estimate and daily puzzle results),
-          Basics lesson progress, Puzzle Rush best scores, an unfinished Play game, and your settings.
+          What you save while signed in: imported games and their reviews, your Mistake Library (the positions you saved, the lines and labels you
+          gave them, and each time you revised them), your progress (streak, puzzle-rating estimate and daily puzzle results), Basics lesson
+          progress, Puzzle Rush best scores, an unfinished Play game, and your settings, including the Chess.com username you link on the Account
+          page.
         </li>
       </ul>
       <p>
@@ -68,7 +70,8 @@ export default function PrivacyPage() {
       <ul className="list-disc space-y-1 pl-5">
         <li>
           <strong className="text-ink">Chess.com lookups.</strong> When you search for a username, your browser requests that player&apos;s public profile and
-          game archives directly from <code>api.chess.com</code>. Chess.com receives your IP address and the username searched, under{" "}
+          game archives directly from <code>api.chess.com</code>; linking your Chess.com username on the Account page checks its public profile the same
+          way. Chess.com receives your IP address and the username searched or linked, under{" "}
           <a href="https://www.chess.com/legal/privacy" className="underline" rel="noopener noreferrer">Chess.com&apos;s privacy policy</a>.
         </li>
         <li>

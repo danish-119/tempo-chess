@@ -6,6 +6,7 @@ import { Chessboard, ChessboardProvider, type PieceDropHandlerArgs, type PieceHa
 import { ArrowUpDown, ClipboardCopy, Crown, Eraser, Hand, ImageDown, Link2, RotateCcw, Search, Swords, Trash2 } from "lucide-react";
 import { usePieceRenderers } from "@/components/board/pieces";
 import { useSettings } from "@/components/providers/SettingsProvider";
+import { useBoardOrientation } from "@/hooks/useBoardOrientation";
 import { Alert, Button, ButtonLink, Card, cx, inputClass } from "@/components/ui/primitives";
 import { boardTheme } from "@/lib/appearance";
 import { type Castling, type Placement, START_PLACEMENT_FEN, buildFen, placementFromFen, possibleCastling, setupProblem } from "@/lib/chess/editor";
@@ -39,7 +40,7 @@ export function EditorView() {
   const [placement, setPlacementState] = useState<Placement>(init.placement);
   const [turn, setTurnState] = useState<"w" | "b">(init.turn);
   const [castling, setCastlingState] = useState<Castling>(init.castling);
-  const [orientation, setOrientation] = useState<"white" | "black">("white");
+  const { orientation, flip } = useBoardOrientation("white");
   const [tool, setTool] = useState<Tool>("move");
   const [fenInput, setFenInput] = useState<string | null>(null);
   /** On a phone the position options live in a sheet, so the page itself stays one screen tall. */
@@ -280,7 +281,7 @@ export function EditorView() {
                 <Button size="sm" onClick={() => commit({})}>
                   <Trash2 className="size-4" aria-hidden /> Clear
                 </Button>
-                <Button size="sm" onClick={() => setOrientation((o) => (o === "white" ? "black" : "white"))}>
+                <Button size="sm" onClick={flip}>
                   <ArrowUpDown className="size-4" aria-hidden /> Flip
                 </Button>
                 <Button size="sm" onClick={() => void copyLink()}>
