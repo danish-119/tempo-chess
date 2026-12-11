@@ -54,7 +54,7 @@ function SignIn({ next, error }: { next: string | null; error: string | null }) 
         </Alert>
       ) : null}
       <h1 className="display text-3xl">Sign in to Tempo</h1>
-      <p className="mt-1.5 text-sm text-ink-2">Your games, reviews, progress and settings are saved to your account and follow you to every device.</p>
+      <p className="mt-1.5 text-sm text-ink-2">Your games, reviews, saved mistakes, progress and settings are saved to your account and follow you to every device.</p>
       <ul className="mt-4 space-y-1.5 text-sm text-ink-2">
         {["Your own Tempo ID, the same on every device", "Every online game kept for review", "Free, with no password to remember"].map((t) => (
           <li key={t} className="flex items-start gap-2">
@@ -163,7 +163,7 @@ function DeleteAccount() {
   return (
     <section className="rounded-2xl border border-border bg-surface p-5">
       <h2 className="font-semibold">Delete your account</h2>
-      <p className="mt-1 text-sm text-ink-2">This deletes your account and everything saved in it: games, reviews, progress and settings. It cannot be undone.</p>
+      <p className="mt-1 text-sm text-ink-2">This deletes your account and everything saved in it: games, reviews, saved mistakes, progress and settings. It cannot be undone.</p>
       {stale ? (
         <div className="mt-3 max-w-sm space-y-2">
           <p className="text-sm text-ink-2">For your safety, sign in with Google once more, then delete.</p>
